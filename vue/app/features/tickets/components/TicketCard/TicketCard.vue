@@ -6,9 +6,11 @@ import { PRIORITY_LABELS } from '../../utils/ticketLabels';
 const props = defineProps<{
   ticket: Ticket;
   projectColor: string | null;
+  /** キーボードで掴んでいるカードか */
+  picked?: boolean;
 }>();
 
-defineEmits<{ open: [] }>();
+defineEmits<{ open: []; keydown: [event: KeyboardEvent] }>();
 
 // 色は #RRGGBB だけを使い、それ以外は中立の見た目にする
 const borderColor = computed(() => getProjectBorderColor(props.projectColor));
@@ -16,8 +18,11 @@ const borderColor = computed(() => getProjectBorderColor(props.projectColor));
 
 <template>
   <article
-    :class="$style.card"
+    tabindex="0"
+    :data-ticket-id="ticket.id"
+    :class="[$style.card, picked && $style.picked]"
     :style="borderColor ? { '--project-color': borderColor } : undefined"
+    @keydown="$emit('keydown', $event)"
   >
     <p v-if="ticket.issueKey" :class="$style.key">{{ ticket.issueKey }}</p>
     <p :class="$style.title">
@@ -45,6 +50,11 @@ const borderColor = computed(() => getProjectBorderColor(props.projectColor));
   border-radius: 0.5rem;
   background: #fff;
   color: #111827;
+}
+
+.picked {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
 }
 
 .key {

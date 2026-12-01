@@ -5,12 +5,14 @@ import { useAuthStore } from '~/features/auth/store/useAuthStore';
 import { isAbortError } from '~/shared/api/isAbortError';
 
 import { useTicketApi } from '../api/ticketApi';
+import { type MoveTicketInput, useTicketMoveApi } from '../api/ticketMoveApi';
 import { useTicketWriteApi } from '../api/ticketWriteApi';
 import type {
   CreateTicketInput,
   Ticket,
   UpdateTicketInput,
 } from '../types/ticket';
+import { applyLocalMove } from '../utils/applyLocalMove';
 
 const UNEXPECTED_ERROR_MESSAGE = '予期しないエラーが発生しました。';
 
@@ -22,10 +24,13 @@ export const useTicketStore = defineStore('tickets', () => {
   const auth = useAuthStore();
   const api = useTicketApi();
   const writeApi = useTicketWriteApi();
+  const moveApi = useTicketMoveApi();
 
   const tickets = ref<Ticket[]>([]);
   const isLoading = ref(false);
   const error = ref<string | null>(null);
+  /** 作成・更新・削除が成功するたびに増える。サーバーのボード版番号が上がったことを画面へ知らせる。 */
+  const writeCount = ref(0);
 
   let sequence = 0;
   let controller: AbortController | null = null;
@@ -90,6 +95,7 @@ export const useTicketStore = defineStore('tickets', () => {
       () => writeApi.createTicket(input),
       (created) => {
         tickets.value = [...tickets.value, created];
+        writeCount.value += 1;
       },
     );
 
@@ -100,6 +106,7 @@ export const useTicketStore = defineStore('tickets', () => {
         tickets.value = tickets.value.map((ticket) =>
           ticket.id === updated.id ? updated : ticket,
         );
+        writeCount.value += 1;
       },
     );
 
@@ -108,8 +115,39 @@ export const useTicketStore = defineStore('tickets', () => {
       () => writeApi.deleteTicket(id),
       () => {
         tickets.value = tickets.value.filter((ticket) => ticket.id !== id);
+        writeCount.value += 1;
       },
     );
+
+  /**
+   * ドロップしたチケットを先に画面へ反映し、サーバーへ送る。
+   * 成功すれば新しいボード版番号を返す。失敗（409 を含む）なら元の一覧へ戻して投げ直す。
+   */
+  async function moveTicket(
+    id: string,
+    input: MoveTicketInput,
+  ): Promise<number> {
+    const before = tickets.value;
+    const revision = auth.sessionRevision;
+    tickets.value = applyLocalMove(before, id, input.status, input.position);
+
+    try {
+      const result = await moveApi.moveTicket(id, input);
+
+      if (revision === auth.sessionRevision) {
+        tickets.value = tickets.value.map((ticket) =>
+          ticket.id === result.ticket.id ? result.ticket : ticket,
+        );
+      }
+
+      return result.boardVersion;
+    } catch (failure) {
+      if (revision === auth.sessionRevision) {
+        tickets.value = before;
+      }
+      throw failure;
+    }
+  }
 
   /**
    * 画面を離れる・別のアカウントになるときに、取得中の要求ごと状態を初期化する
@@ -127,10 +165,12 @@ export const useTicketStore = defineStore('tickets', () => {
     tickets,
     isLoading,
     error,
+    writeCount,
     fetchTickets,
     createTicket,
     updateTicket,
     deleteTicket,
+    moveTicket,
     reset,
   };
 });
