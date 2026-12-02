@@ -29,6 +29,7 @@ export function useBoardMoves(deps: BoardMovesDeps) {
       Boolean(deps.selectedProject.value) &&
       deps.canWrite.value &&
       !deps.loading.value &&
+      !deps.store.isLoading &&
       deps.searchQuery.value === '' &&
       deps.assigneeFilter.value === 'ALL',
   );

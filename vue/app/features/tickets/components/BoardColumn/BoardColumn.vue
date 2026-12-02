@@ -2,6 +2,7 @@
 import { useDraggable } from 'vue-draggable-plus';
 
 import type { Ticket, TicketStatus } from '../../types/ticket';
+import { restoreDragPosition } from '../../utils/restoreDragPosition';
 import TicketCard from '../TicketCard/TicketCard.vue';
 
 const props = defineProps<{
@@ -29,6 +30,9 @@ useDraggable(list, {
     return !props.dragEnabled;
   },
   onEnd(evt) {
+    // 先に DOM を元へ戻す。並びは store の結果で Vue が描き直す
+    restoreDragPosition(evt.item, evt.from, evt.oldIndex ?? 0);
+
     const target = evt.to.dataset.status as TicketStatus | undefined;
     const ticketId = evt.item.dataset.ticketId;
     if (!target || !ticketId) return;

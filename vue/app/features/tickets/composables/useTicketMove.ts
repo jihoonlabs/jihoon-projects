@@ -1,7 +1,7 @@
 import type { ComputedRef } from 'vue';
 
 import { BOARD_CHANGED_MESSAGE } from '../api/ticketMoveApi';
-import { TICKET_ERROR_MESSAGE, TicketApiError } from '../api/apiErrors';
+import { isTicketApiError, TICKET_ERROR_MESSAGE } from '../api/apiErrors';
 import type { useTicketStore } from '../store/useTicketStore';
 import type { TicketStatus } from '../types/ticket';
 
@@ -38,8 +38,7 @@ export function useTicketMove(deps: TicketMoveDeps) {
       });
       deps.setBoardVersion(projectId, next);
     } catch (failure) {
-      const boardChanged =
-        failure instanceof TicketApiError && failure.status === 409;
+      const boardChanged = isTicketApiError(failure) && failure.status === 409;
 
       if (boardChanged) {
         await Promise.all([

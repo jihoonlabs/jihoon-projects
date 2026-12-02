@@ -58,6 +58,23 @@ describe('ボード上の移動（保存と失敗時の扱い）', () => {
     expect(store.error).toBe(BOARD_CHANGED_MESSAGE);
   });
 
+  it('クラスが別でも名前と status で 409 を判定すること（二重読み込み対策）', async () => {
+    const duplicated = Object.assign(new Error('conflict'), {
+      name: 'TicketApiError',
+      status: 409,
+    });
+    const moveTicket = vi.fn(async () => {
+      throw duplicated;
+    });
+    const { move, store, refreshBoardVersions } = setup(moveTicket);
+
+    await move.moveTicket('t1', 'DONE', 0);
+
+    expect(store.fetchTickets).toHaveBeenCalledTimes(1);
+    expect(refreshBoardVersions).toHaveBeenCalledTimes(1);
+    expect(store.error).toBe(BOARD_CHANGED_MESSAGE);
+  });
+
   it('409 以外の失敗は一般の案内を出し、再読み込みはしないこと', async () => {
     const moveTicket = vi.fn(async () => {
       throw new TicketApiError('server', 500);

@@ -1,5 +1,4 @@
 import { useProtectedApi } from '~/features/auth/api/protectedRequest';
-import { ApiError } from '~/shared/api/apiClient';
 
 import type { Ticket, TicketResponse, TicketStatus } from '../types/ticket';
 import { TicketApiError, translateFailure } from './apiErrors';
@@ -66,9 +65,23 @@ export function useTicketMoveApi() {
  * 409 はボード版番号の不一致として扱う（チケット単体の競合とは区別する）。
  */
 const toMoveError = (error: unknown): Error => {
-  if (error instanceof ApiError && error.status === 409) {
+  if (hasConflictStatus(error)) {
     return new TicketApiError(BOARD_CHANGED_MESSAGE, 409, error.code);
   }
 
   return toWriteError(error);
 };
+
+/**
+ * クラスの同一性に頼らず、HTTP 409 かを判定する（テストや二重読み込みでも同じ判定にする）
+ */
+function hasConflictStatus(
+  error: unknown,
+): error is { status: 409; code?: string } {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'status' in error &&
+    (error as { status: unknown }).status === 409
+  );
+}
