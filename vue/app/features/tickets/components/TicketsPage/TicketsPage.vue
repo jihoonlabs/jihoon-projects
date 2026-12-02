@@ -2,12 +2,11 @@
 import { useAuthStore } from '~/features/auth/store/useAuthStore';
 import type { Ticket } from '../../types/ticket';
 
-import { useBoardDrag } from '../../composables/useBoardDrag';
+import { useBoardMoves } from '../../composables/useBoardMoves';
 import { useBoardWriteAccess } from '../../composables/useBoardWriteAccess';
 import { useProjectMembers } from '../../composables/useProjectMembers';
 import { useProjectSelection } from '../../composables/useProjectSelection';
 import { useTicketFilters } from '../../composables/useTicketFilters';
-import { useTicketMove } from '../../composables/useTicketMove';
 import { useTicketStore } from '../../store/useTicketStore';
 import { groupByColumn } from '../../utils/boardColumns';
 import { filterTickets, ticketsInScope } from '../../utils/filterTickets';
@@ -46,13 +45,6 @@ watch(
   { immediate: true },
 );
 onBeforeUnmount(() => store.reset());
-// チケットを書き込んだら、サーバーのボード版番号が上がるので読み直す
-watch(
-  () => store.writeCount,
-  () => {
-    void refreshBoardVersions();
-  },
-);
 
 const selectedProject = computed(
   () =>
@@ -69,38 +61,17 @@ const access = useBoardWriteAccess({
   membersError: members.error,
   currentMembership: members.currentMembership,
 });
-// 移動は「単一の書き込み可能なプロジェクト」かつ「絞り込みなし」のときだけ許す。
-// 全体表示や絞り込み中は、見えている並びと保存する位置がずれるため。
-const dragEnabled = computed(
-  () =>
-    Boolean(selectedProject.value) &&
-    access.canWrite.value &&
-    !loading.value &&
-    searchQuery.value === '' &&
-    assigneeFilter.value === 'ALL',
-);
-const projectTickets = computed(() =>
-  store.tickets.filter(
-    (ticket) => ticket.projectId === selectedProjectId.value,
-  ),
-);
-const ticketMove = useTicketMove({
+const { dragEnabled, pickedId, onCardKeydown, onPointerDrop } = useBoardMoves({
   store,
-  projectId: computed(() =>
-    dragEnabled.value ? selectedProjectId.value : null,
-  ),
-  boardVersion: computed(() => selectedProject.value?.boardVersion ?? null),
+  selectedProjectId,
+  selectedProject,
+  canWrite: access.canWrite,
+  loading,
+  searchQuery,
+  assigneeFilter,
   setBoardVersion,
   refreshBoardVersions,
 });
-const boardDrag = useBoardDrag({
-  enabled: dragEnabled,
-  tickets: projectTickets,
-  onMove: (ticketId, status, position) => {
-    void ticketMove.moveTicket(ticketId, status, position);
-  },
-});
-const pickedId = computed(() => boardDrag.picked.value?.ticketId ?? null);
 const projectColors = computed(() =>
   Object.fromEntries(
     projects.value.map((project) => [project.id, project.color]),
@@ -182,8 +153,8 @@ async function selectProject(projectId: string) {
         :drag-enabled="dragEnabled"
         :picked-id="pickedId"
         @open="openedTicket = $event"
-        @keydown="boardDrag.onCardKeydown"
-        @drop="boardDrag.onPointerDrop"
+        @keydown="onCardKeydown"
+        @drop="onPointerDrop"
       />
     </div>
 
