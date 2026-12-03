@@ -39,8 +39,8 @@
 
 Next.js版と同じLaravel APIに接続するNuxt 4版です。React版と同じ機能を、Vueの構成・作法に合わせて実装しています。
 
-- **実装済み:** 認証（ログイン・登録・パスワード再設定・メール認証）、勤怠（出勤・退勤、履歴）
-- **開発中:** Ticket画面
+- **実装済み:** 認証（ログイン・登録・パスワード再設定・メール認証）、勤怠（出勤・退勤、履歴）、Ticket画面のボード表示・詳細・作成・編集・削除
+- **開発中:** Ticket画面の残りの機能
 - **構成:** Nuxt 4（クライアント専用SPA、静的生成）、Pinia、TypeScript strict、Vitest・Testing Library・MSW
 - **API共有:** Laravel側でCORS・Sanctum・リダイレクト先をReact版とVue版の両方に対応
 
@@ -86,5 +86,5 @@ react/         Next.jsアプリ、認証・投稿・お知らせ・Ticket UI
 docs/ticket/   Ticket V1の機能別マニュアルと開発・検証記録
 docs/agent/    公開AI作業ルール、WORK・MANUALテンプレート、適用根拠
 micropython/   趣味のMicroPython・Thumby制作
-vue/           Nuxt 4版フロントエンド（認証・勤怠を実装済み、Ticketは開発中）
+vue/           Nuxt 4版フロントエンド（認証・勤怠・Ticketの基本操作を実装済み、Ticketは開発中）
 ```
