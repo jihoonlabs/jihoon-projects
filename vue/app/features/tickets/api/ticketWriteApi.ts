@@ -15,7 +15,7 @@ import {
 } from './apiErrors';
 import { toTicket } from './ticketMapper';
 
-const toWriteError = (error: unknown): Error => {
+export const toWriteError = (error: unknown): Error => {
   if (error instanceof ApiError) {
     if (error.status === 409 && error.code === 'ticket_conflict') {
       return new TicketConflictError();
@@ -131,7 +131,9 @@ export function useTicketWriteApi() {
   };
 }
 
-function readTicket(body: { data?: TicketResponse | null } | null): Ticket {
+export function readTicket(
+  body: { data?: TicketResponse | null } | null,
+): Ticket {
   if (!body || !body.data) {
     throw new TicketApiError('チケットの応答形式が不正です。');
   }
