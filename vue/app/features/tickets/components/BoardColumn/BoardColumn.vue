@@ -1,14 +1,45 @@
 <script setup lang="ts">
-import type { Ticket } from '../../types/ticket';
+import { useDraggable } from 'vue-draggable-plus';
+
+import type { Ticket, TicketStatus } from '../../types/ticket';
+import { restoreDragPosition } from '../../utils/restoreDragPosition';
 import TicketCard from '../TicketCard/TicketCard.vue';
 
-defineProps<{
+const props = defineProps<{
   label: string;
+  status: TicketStatus;
   tickets: Ticket[];
   projectColors: Record<string, string | null>;
+  dragEnabled: boolean;
+  pickedId: string | null;
 }>();
 
-defineEmits<{ open: [ticket: Ticket] }>();
+const emit = defineEmits<{
+  open: [ticket: Ticket];
+  keydown: [ticket: Ticket, event: KeyboardEvent];
+  drop: [ticketId: string, status: TicketStatus, index: number];
+}>();
+
+const list = ref<HTMLElement | null>(null);
+
+// 列どうしの移動を許すため、全列で同じグループ名を使う。ドロップ先の列は evt.to から読む。
+useDraggable(list, {
+  group: 'tickets',
+  animation: 150,
+  get disabled() {
+    return !props.dragEnabled;
+  },
+  onEnd(evt) {
+    // 先に DOM を元へ戻す。並びは store の結果で Vue が描き直す
+    restoreDragPosition(evt.item, evt.from, evt.oldIndex ?? 0);
+
+    const target = evt.to.dataset.status as TicketStatus | undefined;
+    const ticketId = evt.item.dataset.ticketId;
+    if (!target || !ticketId) return;
+
+    emit('drop', ticketId, target, evt.newIndex ?? 0);
+  },
+});
 </script>
 
 <template>
@@ -17,13 +48,15 @@ defineEmits<{ open: [ticket: Ticket] }>();
       <span>{{ label }}</span>
       <span :class="$style.count">{{ tickets.length }}</span>
     </div>
-    <div :class="$style.list">
+    <div ref="list" :class="$style.list" :data-status="status">
       <TicketCard
         v-for="ticket in tickets"
         :key="ticket.id"
         :ticket="ticket"
         :project-color="projectColors[ticket.projectId] ?? null"
+        :picked="ticket.id === pickedId"
         @open="$emit('open', ticket)"
+        @keydown="$emit('keydown', ticket, $event)"
       />
     </div>
   </section>
