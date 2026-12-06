@@ -71,9 +71,12 @@ export function useBoardDrag(deps: BoardDragDeps) {
       return;
     }
 
-    // 掴んだまま別の要素（タイトルのボタンなど）にフォーカスが移ったら、掴みは取り消す。
-    // その要素の Space で、掴んでいたカードが保存されないようにするため。
-    if (event.target !== event.currentTarget) {
+    // 掴んだまま別の要素（タイトルのボタン）や別のカードにフォーカスが移ったら、掴みは取り消す。
+    // そのキーで、掴んでいたカードが保存されないようにするため。
+    if (
+      event.target !== event.currentTarget ||
+      ticket.id !== picked.value.ticketId
+    ) {
       picked.value = null;
       return;
     }
