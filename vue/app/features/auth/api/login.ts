@@ -28,7 +28,10 @@ const CSRF_FAILURE_MESSAGES = [
 
 const toLoginError = (error: unknown): LoginError => {
   if (!(error instanceof ApiError)) {
-    if (error instanceof Error && CSRF_FAILURE_MESSAGES.includes(error.message)) {
+    if (
+      error instanceof Error &&
+      CSRF_FAILURE_MESSAGES.includes(error.message)
+    ) {
       return new LoginError(error.message);
     }
     return new LoginError('ログイン処理に失敗しました。');
