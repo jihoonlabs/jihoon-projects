@@ -4,24 +4,17 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { Eye, EyeOff } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 
-import { LoginApiError, loginApi } from '@/features/auth/api/login';
-import { resendVerificationEmailApi } from '@/features/auth/api/resendVerificationEmail';
 import { useAuthStore } from '@/features/auth/store/useAuthStore';
-import type {
-  LoginRedirectParams,
-  LoginValidationErrors,
-} from '@/features/auth/types/auth';
-import { validateLoginForm } from '@/features/auth/validation/auth';
+import type { LoginRedirectParams } from '@/features/auth/types/auth';
 
+import { DemoAccountPicker, DEMO_ACCOUNTS } from './DemoAccountPicker';
 import styles from './LoginForm.module.css';
+import { useLoginSubmit } from './useLoginSubmit';
+import { useVerificationResend } from './useVerificationResend';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000';
-const DEMO_ACCOUNTS = {
-  user: { email: 'demo@example.com', password: 'TicketDemo2026!' },
-  admin: { email: 'demo-admin@example.com', password: 'TicketAdmin2026!' },
-};
 
 export function LoginForm({
   error,
@@ -32,7 +25,6 @@ export function LoginForm({
   const router = useRouter();
   const DEMO_MODE = process.env.NEXT_PUBLIC_DEMO_MODE === 'true';
 
-  const login = useAuthStore((state) => state.login);
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const isInitialized = useAuthStore((state) => state.isInitialized);
 
@@ -43,13 +35,11 @@ export function LoginForm({
   }, [isInitialized, isAuthenticated, router, DEMO_MODE]);
 
   const [email, setEmail] = useState(() =>
-    DEMO_MODE ? 'demo@example.com' : '',
+    DEMO_MODE ? DEMO_ACCOUNTS.user.email : '',
   );
   const [password, setPassword] = useState(() =>
-    DEMO_MODE ? 'TicketDemo2026!' : '',
+    DEMO_MODE ? DEMO_ACCOUNTS.user.password : '',
   );
-  const [loading, setLoading] = useState(false);
-  const [errors, setErrors] = useState<LoginValidationErrors>({});
   const [serverError, setServerError] = useState(() => {
     if (error === 'social_login_failed') {
       const providerName =
@@ -81,30 +71,40 @@ export function LoginForm({
   const [showPassword, setShowPassword] = useState(false);
   const [verificationEmailRequired, setVerificationEmailRequired] =
     useState(false);
-  const [resendingVerificationEmail, setResendingVerificationEmail] =
-    useState(false);
-  const verificationRevision = useRef(0);
-  const verificationRequest = useRef<AbortController | null>(null);
+  const { isResending, cancelResend, resend } = useVerificationResend({
+    onStart: () => {
+      setServerError('');
+      setSuccessMessage('');
+    },
+    onSuccess: (message) => {
+      setSuccessMessage(message);
+      setVerificationEmailRequired(false);
+    },
+    onError: setServerError,
+  });
 
-  // 古い再送応答のSet-Cookieで新しいログインを取り消さない。
-  const cancelVerificationRequest = () => {
-    verificationRequest.current?.abort();
-    verificationRequest.current = null;
-    setResendingVerificationEmail(false);
-  };
+  const { loading, errors, clearError, resetErrors, submit } = useLoginSubmit({
+    onStart: () => {
+      cancelResend();
+      setServerError('');
+      setSuccessMessage('');
+      setVerificationEmailRequired(false);
+    },
+    onError: (message, requiresVerification) => {
+      setServerError(message);
+      if (requiresVerification) setVerificationEmailRequired(true);
+    },
+  });
 
   const selectDemoAccount = (account: keyof typeof DEMO_ACCOUNTS) => {
-    cancelVerificationRequest();
-    verificationRevision.current += 1;
+    cancelResend();
     setEmail(DEMO_ACCOUNTS[account].email);
     setPassword(DEMO_ACCOUNTS[account].password);
-    setErrors({});
+    resetErrors();
     setServerError('');
     setSuccessMessage('');
     setVerificationEmailRequired(false);
   };
-
-  useEffect(() => () => verificationRequest.current?.abort(), []);
 
   useEffect(() => {
     // 表示済みのクエリパラメータをURLから削除する
@@ -117,87 +117,9 @@ export function LoginForm({
     window.location.href = `${API_URL}/api/auth/${socialProvider}/redirect`;
   };
 
-  const handleSubmit = async (event: React.FormEvent) => {
+  const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
-    cancelVerificationRequest();
-    verificationRevision.current += 1;
-
-    setServerError('');
-    setSuccessMessage('');
-    setVerificationEmailRequired(false);
-
-    const validationErrors = validateLoginForm(email, password);
-
-    if (Object.keys(validationErrors).length > 0) {
-      setErrors(validationErrors);
-      return;
-    }
-
-    setErrors({});
-    setLoading(true);
-
-    try {
-      const data = await loginApi({
-        email,
-        password,
-      });
-
-      login(data.user);
-    } catch (error) {
-      if (error instanceof LoginApiError) {
-        setServerError(error.message);
-
-        if (error.code === 'email_not_verified') {
-          setVerificationEmailRequired(true);
-        }
-
-        return;
-      }
-
-      if (error instanceof Error) {
-        setServerError(error.message);
-        return;
-      }
-
-      setServerError('ログイン中にエラーが発生しました。');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleResendVerificationEmail = async () => {
-    cancelVerificationRequest();
-    const controller = new AbortController();
-    verificationRequest.current = controller;
-    const revision = verificationRevision.current;
-    setServerError('');
-    setSuccessMessage('');
-    setResendingVerificationEmail(true);
-
-    try {
-      const data = await resendVerificationEmailApi(
-        { email },
-        controller.signal,
-      );
-
-      // 入力変更・新しいログイン後に、古い再送応答を表示へ反映しない。
-      if (revision !== verificationRevision.current) return;
-      setSuccessMessage(data.message);
-      setVerificationEmailRequired(false);
-    } catch (error) {
-      if (revision !== verificationRevision.current) return;
-      if (error instanceof Error) {
-        setServerError(error.message);
-        return;
-      }
-
-      setServerError('認証メールの再送中にエラーが発生しました。');
-    } finally {
-      if (verificationRequest.current === controller) {
-        verificationRequest.current = null;
-        setResendingVerificationEmail(false);
-      }
-    }
+    void submit(email, password);
   };
 
   if (!isInitialized || isAuthenticated) {
@@ -234,43 +156,20 @@ export function LoginForm({
           <button
             type="button"
             className={styles.resendButton}
-            onClick={handleResendVerificationEmail}
-            disabled={resendingVerificationEmail}
+            onClick={() => void resend(email)}
+            disabled={isResending}
           >
-            {resendingVerificationEmail
-              ? '認証メールを再送中...'
-              : '認証メールを再送する'}
+            {isResending ? '認証メールを再送中...' : '認証メールを再送する'}
           </button>
         )}
 
         <form onSubmit={handleSubmit} className={styles.form} noValidate>
           {DEMO_MODE && (
-            <div
-              className={styles.demoAccountChoices}
-              role="group"
-              aria-label="デモ用アカウント"
-            >
-              <button
-                type="button"
-                className={styles.demoAccountButton}
-                aria-pressed={email === DEMO_ACCOUNTS.user.email}
-                disabled={loading}
-                onClick={() => selectDemoAccount('user')}
-              >
-                一般ユーザー
-                <span>1プロジェクト</span>
-              </button>
-              <button
-                type="button"
-                className={styles.demoAccountButton}
-                aria-pressed={email === DEMO_ACCOUNTS.admin.email}
-                disabled={loading}
-                onClick={() => selectDemoAccount('admin')}
-              >
-                管理者
-                <span>2プロジェクト</span>
-              </button>
-            </div>
+            <DemoAccountPicker
+              email={email}
+              disabled={loading}
+              onSelect={selectDemoAccount}
+            />
           )}
 
           <div className={styles.inputGroup}>
@@ -285,17 +184,11 @@ export function LoginForm({
               aria-describedby={errors.email ? 'email-error' : undefined}
               value={email}
               onChange={(event) => {
-                cancelVerificationRequest();
-                verificationRevision.current += 1;
+                cancelResend();
                 setEmail(event.target.value);
                 setVerificationEmailRequired(false);
 
-                if (errors.email) {
-                  setErrors((prev) => ({
-                    ...prev,
-                    email: undefined,
-                  }));
-                }
+                clearError('email');
               }}
               required
               disabled={loading}
@@ -325,12 +218,7 @@ export function LoginForm({
                 onChange={(event) => {
                   setPassword(event.target.value);
 
-                  if (errors.password) {
-                    setErrors((prev) => ({
-                      ...prev,
-                      password: undefined,
-                    }));
-                  }
+                  clearError('password');
                 }}
                 required
                 disabled={loading}
