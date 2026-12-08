@@ -1,6 +1,8 @@
+import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 
 import { useApiClient } from '~/shared/api/apiClient';
+import { apiUrl } from '~/test/mocks/apiUrl';
 import { accountApi } from '~/test/mocks/auth/accountApiHandlers';
 import { overrideApi } from '~/test/mocks/overrideApi';
 
@@ -28,5 +30,17 @@ describe('パスワード再設定メール API', () => {
     ).rejects.toThrow(
       'パスワード再設定メールの送信回数が多すぎます。しばらくしてから再度お試しください。',
     );
+  });
+
+  it('CSRF Cookie の取得に失敗したら React と同じ文言を返すこと', async () => {
+    overrideApi(
+      http.get(apiUrl('/sanctum/csrf-cookie'), () =>
+        HttpResponse.json({ message: 'Server Error' }, { status: 500 }),
+      ),
+    );
+
+    await expect(
+      requestPasswordReset(useApiClient(), 'user@example.com'),
+    ).rejects.toThrow('CSRF Cookie の取得に失敗しました。');
   });
 });
