@@ -54,6 +54,19 @@ REAL_BATTLE = (
     ".....###....###.",
 )
 
+def shrink_rows(rows):
+    """Half-size copy of a 16x16 battle sprite: a 2x2 block is ink if any pixel is ink."""
+    small = []
+    for row_index in range(0, len(rows), 2):
+        line = ""
+        for column in range(0, len(rows[0]), 2):
+            block = (rows[row_index][column], rows[row_index][column + 1],
+                     rows[row_index + 1][column], rows[row_index + 1][column + 1])
+            line += "#" if any(p not in ".:" for p in block) else "."
+        small.append(line)
+    return tuple(small)
+
+
 def _fit_battle(rows):
     """Center-crop/pad hand-drawn rows to the fixed 16-pixel canvas."""
     fitted = []

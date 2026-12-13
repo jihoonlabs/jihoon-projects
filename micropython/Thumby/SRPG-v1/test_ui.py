@@ -514,5 +514,15 @@ class GBLookTests(unittest.TestCase):
 
 
 
+class BattleSizeTests(unittest.TestCase):
+    def test_small_units_are_drawn_inside_a_half_size_box_on_the_ground_line(self):
+        small = unit_by_id("RS")  # size S
+        fake_display.pixels = []
+        game.draw_combat_mech(fake_display, small, 0, 0)
+        self.assertGreater(len(fake_display.pixels), 0)
+        for x, y, _color in fake_display.pixels:
+            self.assertTrue(4 <= x <= 11 and 8 <= y <= 15, (x, y))
+
+
 if __name__ == "__main__":
     unittest.main()

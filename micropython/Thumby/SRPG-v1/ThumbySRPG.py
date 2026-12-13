@@ -14,7 +14,7 @@ if sys.implementation.name == "micropython":
 from assets import (ENEMY_BATTLE, ENEMY_ICON, REAL_BATTLE, REAL_CUTIN,
                     REAL_ICON, SHIP_BATTLE, SHIP_CUTIN, SHIP_ICON,
                     SUPER_BATTLE, SUPER_CUTIN, SUPER_ICON, CUSTOM_BATTLE)
-from assets import draw_bitmap
+from assets import draw_bitmap, shrink_rows
 from rules import (BASE_MAX_HP, BASE_TILE, MAP_HEIGHT, MAP_TERRAIN,
                    MAP_WIDTH, alive_units,
                    create_units, in_range, mission_result, reachable_tiles,
@@ -452,6 +452,9 @@ def draw_combat_status(attacker, defender, result=False):
         draw_text_right("-" + str(attack_damage), 70, 34, 0)
 
 
+SMALL_BATTLE_CACHE = {}
+
+
 def draw_combat_mech(display, unit, x, y, facing=1, pose="idle", weapon=None):
     """Draw a compact articulated mech that leaves room for attack animation."""
     def point(px, py):
@@ -459,6 +462,13 @@ def draw_combat_mech(display, unit, x, y, facing=1, pose="idle", weapon=None):
 
     forward_hand = (15, 7 if pose == "strike" else 9) if pose in ("strike", "recover") else (12, 7)
     custom_rows = CUSTOM_BATTLE.get(unit["id"])
+    if unit.get("size") == "S" and not custom_rows:
+        # Small units use a half-size silhouette, standing on the same ground line.
+        if unit["id"] not in SMALL_BATTLE_CACHE:
+            SMALL_BATTLE_CACHE[unit["id"]] = shrink_rows(battle_sprite(unit))
+        draw_bitmap(display, x + 4, y + 8, SMALL_BATTLE_CACHE[unit["id"]],
+                    mirror=facing < 0)
+        return
     if custom_rows:
         draw_custom_mech(display, x, y, custom_rows, facing)
     else:
