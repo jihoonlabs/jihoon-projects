@@ -668,12 +668,13 @@ def enemies_turn():
         nearest = min(allies, key=lambda ally: abs(ally["x"] - enemy["x"]) + abs(ally["y"] - enemy["y"]))
         if in_range(enemy, nearest):
             resolve_attack(enemy, nearest)
-            if nearest["kind"] == "SHIP":
+            if nearest["id"] == "BTL1":
+                # BTL1 is the fixed base; BTL2 is a mobile battleship and tracks only its own HP.
                 base_hp = nearest["hp"]
         elif (abs(enemy["x"] - BASE_TILE[0]) + abs(enemy["y"] - BASE_TILE[1])
               <= enemy["range"]):
             base_hp = resolve_base_attack(enemy, base_hp)
-            ship = next((unit for unit in units if unit["kind"] == "SHIP"), None)
+            ship = next((unit for unit in units if unit["id"] == "BTL1"), None)
             if ship is not None:
                 ship["hp"] = base_hp
     reset_turn(units)
