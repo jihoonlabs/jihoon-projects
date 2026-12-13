@@ -48,7 +48,7 @@ class RosterTests(unittest.TestCase):
 
 class DefeatRuleTests(unittest.TestCase):
     def test_losing_either_battleship_is_defeat(self):
-        for ship_id in ("SHIP-A", "SHIP-B"):
+        for ship_id in ("BTL1", "BTL2"):
             units = create_stage1_units()
             next(u for u in units if u["id"] == ship_id)["hp"] = 0
             self.assertTrue(defeat(units), ship_id)

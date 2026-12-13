@@ -36,25 +36,25 @@ ROSTER = (
      "hp": 55, "en": 35, "armor": 6, "mobility": 18, "move": 3,
      "weapons": (("SABER", 16, 1, False), ("BEAM RIFLE", 22, 3, False),
                  ("HYPER BEAM", 42, 4, True))},
-    {"id": "SUP-S", "side": SUPER, "size": "S", "role": "support",
+    {"id": "SUPS", "side": SUPER, "size": "S", "role": "support",
      "hp": 45, "en": 30, "armor": 5, "mobility": 16, "move": 3,
      "weapons": (("FIST", 12, 1, False),), "repair": 20},
-    {"id": "SUP-R", "side": REAL, "size": "S", "role": "support",
+    {"id": "SUPR", "side": REAL, "size": "S", "role": "support",
      "hp": 45, "en": 30, "armor": 5, "mobility": 20, "move": 4,
      "weapons": (("SABER", 12, 1, False), ("MISSILE", 16, 2, False)),
      "repair": 20},
-    {"id": "SHIP-A", "side": REAL, "size": "L", "role": "ship",
+    {"id": "BTL1", "side": REAL, "size": "L", "role": "ship",
      "hp": 100, "en": 60, "armor": 10, "mobility": 0, "move": 0,
      "weapons": (("CANNON", 26, 5, False),)},
-    {"id": "SHIP-B", "side": REAL, "size": "L", "role": "ship",
+    {"id": "BTL2", "side": REAL, "size": "L", "role": "ship",
      "hp": 90, "en": 60, "armor": 9, "mobility": 8, "move": 2,
      "weapons": (("CANNON", 24, 4, False),)},
 )
 
 # Stage 1 placements; ship A sits on the base tile.
 STAGE1_ALLIES = {
-    "SHIP-A": (0, 0), "SHIP-B": (1, 0),
-    "SUP-S": (1, 1), "SUP-R": (0, 1),
+    "BTL1": (0, 0), "BTL2": (1, 0),
+    "SUPS": (1, 1), "SUPR": (0, 1),
     "SS": (0, 2), "SM": (1, 2), "SL": (2, 2),
     "RS": (2, 3), "RMP": (3, 2), "RMB": (3, 3),
 }
