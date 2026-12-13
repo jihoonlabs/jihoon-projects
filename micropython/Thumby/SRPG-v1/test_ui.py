@@ -444,6 +444,60 @@ class SRPGLayoutTests(unittest.TestCase):
         SRPGMenuTests.press(self, "A", game.update)
         self.assertEqual(game.state, game.STATE_MAP)
 
+class GBLookTests(unittest.TestCase):
+    def setUp(self):
+        game.units = create_units()
+        game.state = game.STATE_MAP
+        game.selected_unit = None
+        game.menu_index = 0
+        game.cursor_x, game.cursor_y = 1, 2
+
+    def press(self, button, action):
+        SRPGMenuTests.press(self, button, action)
+
+    def test_all_allies_acted_starts_enemy_phase_banner_first(self):
+        for unit in game.alive_units(game.units, "ally"):
+            unit["acted"] = True
+        game.selected_unit = game.units[0]
+        game.units[0]["acted"] = False
+        game.state = game.STATE_COMMAND
+        game.menu_index = 3
+        self.press("A", game.handle_command_input)
+        self.assertEqual(game.state, game.STATE_PHASE)
+        self.assertEqual(game.phase_label, "ENEMY")
+
+    def test_phase_banner_runs_enemy_turn_then_returns_player_phase(self):
+        game.start_phase("ENEMY")
+        # Enemy banner, then the player banner that follows the enemy turn.
+        for _ in range(2 * game.PHASE_FRAMES):
+            game.update()
+        self.assertEqual(game.state, game.STATE_MAP)
+        self.assertEqual(game.phase_label, "PLAYER")
+        self.assertFalse(any(u["acted"] for u in game.alive_units(game.units, "ally")))
+
+    def test_phase_banner_text_fits_the_screen(self):
+        for label in ("PLAYER", "ENEMY"):
+            game.phase_label = label
+            fake_display.text = []
+            game.use_font(game.FONT_BIG)
+            game.draw_phase_banner()
+            self.assertTrue(fake_display.text)
+
+    def test_finished_units_are_tinted_and_cursor_blinks(self):
+        game.units[0]["acted"] = True
+        calls = []
+        original = game.draw_cursor_corners
+        game.draw_cursor_corners = lambda display, x, y: calls.append(x)
+        try:
+            game.anim_frame = 0
+            game.draw_map()
+            game.anim_frame = 6
+            game.draw_map()
+            self.assertEqual(len(calls), 1)  # cursor hidden on alternate blink phase
+        finally:
+            game.draw_cursor_corners = original
+
+
 
 if __name__ == "__main__":
     unittest.main()

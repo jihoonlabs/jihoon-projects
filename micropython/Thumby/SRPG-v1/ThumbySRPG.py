@@ -37,6 +37,9 @@ STATE_DEFEAT = 7
 STATE_WEAPONS = 8
 STATE_STATUS = 9
 STATE_BENCH = 10
+STATE_PHASE = 11
+
+PHASE_FRAMES = 24
 
 FPS = 20
 # Built-in Thumby fonts: (path, width, height, spacing). 5x7 is the default.
@@ -69,6 +72,9 @@ current_font = None
 move_tiles = None
 status_page = 0
 bench_results = None
+phase_label = "PLAYER"
+phase_timer = 0
+anim_frame = 0
 # Static screens are drawn once on entry; the buffer keeps them afterwards.
 STATIC_STATES = (STATE_TITLE, STATE_VICTORY, STATE_DEFEAT, STATE_BENCH)
 last_static = None
@@ -215,9 +221,10 @@ def draw_map():
             terrain = MAP_TERRAIN[wy][wx]
             display.drawRectangle(x, y, TILE, TILE, 1)
             if terrain == "#":
-                display.drawFilledRectangle(x + 1, y + 1, TILE - 2, TILE - 2, 1)
-                display.setPixel(x + 3, y + 3, 0)
-                display.setPixel(x + 5, y + 5, 0)
+                # Mountains are hatched, GB-style, so walls stay distinct from units.
+                for i in range(0, TILE - 2, 2):
+                    display.drawLine(x + 1, y + 1 + i, x + 1 + i, y + 1, 1)
+                    display.drawLine(x + TILE - 2, y + 1 + i, x + 1 + i + 1, y + TILE - 2, 1)
             elif (wx + wy) % 4 == 0:
                 display.setPixel(x + 3, y + 4, 1)
             if (wx, wy) == BASE_TILE:
@@ -243,17 +250,37 @@ def draw_map():
                 else:
                     icon = REAL_ICON if unit["kind"] == "REAL" else SUPER_ICON
                 draw_bitmap(display, x, y, icon)
+                if unit["acted"] and unit["team"] == "ally":
+                    draw_finished_tint(display, x, y, icon)
                 if unit["team"] == "enemy":
                     display.setPixel(x + 6, y + 1, 1)
             if selected_unit is unit and unit is not None:
                 display.drawRectangle(x, y, TILE, TILE, 1)
     cx = (cursor_x - camera_x) * TILE
     cy = (cursor_y - camera_y) * TILE
-    display.drawRectangle(cx + 1, cy + 1, TILE - 2, TILE - 2, 1)
+    if (anim_frame // 6) % 2 == 0:
+        draw_cursor_corners(display, cx, cy)
     if state == STATE_COMMAND:
         draw_command_overlay(display)
     elif state in (STATE_MOVE, STATE_TARGET):
         draw_mode_strip(display, cy)
+
+
+def draw_finished_tint(display, x, y, icon):
+    """Checker the empty pixels of a unit that has already acted."""
+    for row_index, row in enumerate(icon):
+        for column, pixel in enumerate(row):
+            if pixel == "." and (column + row_index) % 2 == 0:
+                display.setPixel(x + column, y + row_index, 1)
+
+
+def draw_cursor_corners(display, x, y):
+    """Four short L-shaped brackets, the classic blinking map cursor."""
+    for dx, dy, sx, sy in ((0, 0, 1, 1), (TILE - 1, 0, -1, 1),
+                           (0, TILE - 1, 1, -1), (TILE - 1, TILE - 1, -1, -1)):
+        px, py = x + dx, y + dy
+        display.drawLine(px, py, px + 2 * sx, py, 1)
+        display.drawLine(px, py, px, py + 2 * sy, 1)
 
 
 def draw_command_overlay(display):
@@ -276,10 +303,8 @@ def draw_command_overlay(display):
         if command == "ATTACK" and selected_unit["acted"]:
             label = "ATK-"
         if index == menu_index:
-            display.drawFilledRectangle(overlay_x + 1, y - 1, 29, 8, 1)
-            draw_text(label, overlay_x + 3, y, 0)
-        else:
-            draw_text(label, overlay_x + 3, y, 1)
+            draw_text(">", overlay_x + 2, y, 1)
+        draw_text(label, overlay_x + 8, y, 1)
 
 
 def draw_mode_strip(display, cursor_screen_y):
@@ -299,6 +324,17 @@ def draw_mode_strip(display, cursor_screen_y):
     # Short hints only, so they never run into the label.
     hint = {"NO TARGET": "NO TGT", "OUT RANGE": "OUT RNG"}.get(message, "A:OK")
     draw_text_right(hint, 70, text_y)
+
+
+def draw_phase_banner():
+    display = thumby.display
+    display.fill(0)
+    display.drawLine(0, 6, 71, 6, 1)
+    display.drawLine(0, 33, 71, 33, 1)
+    use_font(FONT_BIG)
+    draw_text_center(phase_label, 11)
+    use_font(FONT_SMALL)
+    draw_text_center("PHASE", 22)
 
 
 def draw_title():
@@ -666,9 +702,32 @@ def handle_command_input():
             selected_unit = None
             state = STATE_MAP
             if all_allies_acted():
-                enemies_turn()
-                if mission_result(units, base_hp) == "defeat":
-                    state = STATE_DEFEAT
+                start_phase("ENEMY")
+
+
+def start_phase(label):
+    global state, phase_label, phase_timer
+    phase_label = label
+    phase_timer = PHASE_FRAMES
+    state = STATE_PHASE
+
+
+def update_phase():
+    global state, phase_timer, base_hp
+    phase_timer -= 1
+    if phase_timer > 0:
+        return
+    if phase_label == "ENEMY":
+        enemies_turn()
+        if mission_result(units, base_hp) == "defeat":
+            state = STATE_DEFEAT
+            return
+        for unit in units:
+            unit["moved"] = False
+            unit["acted"] = False
+        start_phase("PLAYER")
+    else:
+        state = STATE_MAP
 
 
 def handle_move_input():
@@ -723,8 +782,11 @@ def handle_target_input():
 
 def update():
     global state, mission_index, cursor_x, cursor_y, base_hp, status_page
-    global attack_phase, attack_timer, attack_damage
-    if state == STATE_TITLE:
+    global attack_phase, attack_timer, attack_damage, anim_frame
+    anim_frame += 1
+    if state == STATE_PHASE:
+        update_phase()
+    elif state == STATE_TITLE:
         if thumby.buttonA.justPressed():
             # Holding B while pressing A runs the device benchmark instead.
             if thumby.buttonB.pressed():
@@ -805,6 +867,8 @@ def draw_frame(force=False):
         draw_result_screen("MISSION", "FAILED", "A:RETRY")
     elif state == STATE_BENCH:
         draw_bench()
+    elif state == STATE_PHASE:
+        draw_phase_banner()
     else:
         draw_map()
 
