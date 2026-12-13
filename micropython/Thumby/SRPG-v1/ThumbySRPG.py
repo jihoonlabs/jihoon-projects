@@ -249,7 +249,7 @@ def draw_map():
                     icon = SHIP_ICON
                 else:
                     icon = REAL_ICON if unit["kind"] == "REAL" else SUPER_ICON
-                draw_unit_icon(display, x, y, unit, icon)
+                draw_bitmap(display, x, y, icon)
                 if unit["acted"] and unit["team"] == "ally":
                     draw_finished_tint(display, x, y, icon)
                 if unit["team"] == "enemy":
@@ -264,37 +264,6 @@ def draw_map():
         draw_command_overlay(display)
     elif state in (STATE_MOVE, STATE_TARGET):
         draw_mode_strip(display, cy)
-
-
-def shrink_icon(rows):
-    """Half-size 4x4 copy: a pixel is ink if any pixel in its 2x2 block is."""
-    small = []
-    for row_index in range(0, len(rows) - 1, 2):
-        line = ""
-        for column in range(0, len(rows[0]) - 1, 2):
-            block = (rows[row_index][column], rows[row_index][column + 1],
-                     rows[row_index + 1][column], rows[row_index + 1][column + 1])
-            line += "#" if any(p not in ".:" for p in block) else "."
-        small.append(line)
-    return tuple(small)
-
-
-SMALL_ICON_CACHE = {}
-
-
-def draw_unit_icon(display, x, y, unit, icon):
-    """Size classes on the map: S is a 4x4 mark, M is the normal 8x8, L gets a frame."""
-    size = unit.get("size", "M")
-    if size == "S":
-        key = id(icon)
-        if key not in SMALL_ICON_CACHE:
-            SMALL_ICON_CACHE[key] = shrink_icon(icon)
-        draw_bitmap(display, x + 2, y + 2, SMALL_ICON_CACHE[key])
-    else:
-        draw_bitmap(display, x, y, icon)
-        if size == "L":
-            # Large units carry a second outline so they read as heavier at a glance.
-            display.drawRectangle(x + 1, y + 1, TILE - 2, TILE - 2, 1)
 
 
 def draw_finished_tint(display, x, y, icon):
