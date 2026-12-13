@@ -117,6 +117,23 @@ describe('ログイン API', () => {
     ).rejects.toMatchObject({ message: 'ログイン処理に失敗しました。' });
   });
 
+  it('CSRF Cookie の取得に失敗したら React と同じ文言を返すこと', async () => {
+    overrideApi(
+      http.get(apiUrl('/sanctum/csrf-cookie'), () =>
+        HttpResponse.json({ message: 'Server Error' }, { status: 500 }),
+      ),
+    );
+
+    await expect(
+      login(useApiClient(), {
+        email: 'user@example.com',
+        password: 'password123',
+      }),
+    ).rejects.toMatchObject({
+      message: 'CSRF Cookie の取得に失敗しました。',
+    });
+  });
+
   it('通信できないときも一般的な失敗の文言を返すこと', async () => {
     overrideApi(
       http.post(apiUrl('/api/auth/login'), () => HttpResponse.error()),

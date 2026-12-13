@@ -24,11 +24,23 @@ export interface FailureMessages {
 }
 
 // Next.js 版と同じ文言で、Laravel の失敗応答を利用者向けのメッセージに変換する
+// React と同じく、CSRF 取得の失敗文言はそのまま利用者に見せる
+const CSRF_FAILURE_MESSAGES = [
+  'CSRF Cookie の取得に失敗しました。',
+  'CSRF Token が見つかりません。',
+];
+
 const toAccountError = (
   error: unknown,
   messages: FailureMessages,
 ): AccountError => {
   if (!(error instanceof ApiError)) {
+    if (
+      error instanceof Error &&
+      CSRF_FAILURE_MESSAGES.includes(error.message)
+    ) {
+      return new AccountError(error.message);
+    }
     return new AccountError(messages.fallback);
   }
 
