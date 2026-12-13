@@ -515,8 +515,11 @@ def draw_custom_mech(display, x, y, rows, facing):
     """Draw a user-authored 16x16 black-ink sprite from the local editor."""
     for row_index, row in enumerate(rows):
         for column, pixel in enumerate(row):
+            screen_x = column if facing > 0 else 15 - column
             if pixel == "#":
-                screen_x = column if facing > 0 else 15 - column
+                display.setPixel(x + screen_x, y + row_index, 0)
+            elif pixel == ":" and (column + row_index) % 2 == 0:
+                # Halftone: every other pixel keeps the shading light.
                 display.setPixel(x + screen_x, y + row_index, 0)
 
 

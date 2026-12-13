@@ -120,12 +120,13 @@ class SpriteAssetTests(unittest.TestCase):
                          (360, 360, 360))
 
     def test_first_unit_specific_pixel_drafts_fit_the_16_by_16_canvas(self):
-        self.assertEqual(set(CUSTOM_BATTLE), {"RV", "SG", "SM", "ST"})
+        self.assertEqual(set(CUSTOM_BATTLE), {"RV", "SG", "SM", "ST", "SL"})
         self.assertEqual(len({CUSTOM_BATTLE[key] for key in ("SG", "SM", "ST")}), 3)
         for sprite in CUSTOM_BATTLE.values():
             self.assertEqual(len(sprite), 16)
             self.assertTrue(all(len(row) == 16 for row in sprite))
-            self.assertTrue(all(set(row) <= {"#", "."} for row in sprite))
+            # "#" ink, "." empty, "x" white detail, ":" halftone.
+            self.assertTrue(all(set(row) <= set("#.x:") for row in sprite))
         self.assertTrue(any("#####" in row for row in CUSTOM_BATTLE["RV"]))
 
 
