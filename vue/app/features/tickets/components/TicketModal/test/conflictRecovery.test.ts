@@ -1,3 +1,4 @@
+import { flushPromises } from '@vue/test-utils';
 import { screen, waitFor, within } from '@testing-library/vue';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
@@ -128,13 +129,17 @@ describe('競合（409）の回復', () => {
 
   const startSaveThenSwitchTicket = async (outcome: 'success' | 'conflict') => {
     const gate = deferred();
+    const delivered = deferred();
     overrideApi(
       recordUpdates(async () => {
         await gate.promise;
+        const response =
+          outcome === 'success'
+            ? savedResponse({ title: 'Late save' })
+            : conflictResponse();
+        delivered.resolve();
 
-        return outcome === 'success'
-          ? savedResponse({ title: 'Late save' })
-          : conflictResponse();
+        return response;
       }).handler,
       ticketApi.ticket(ticketFixture({ id: '2', title: 'Second ticket' })),
     );
@@ -144,7 +149,8 @@ describe('競合（409）の回復', () => {
     await view.rerender({ ticket: toTicket(ticketFixture({ id: '2' })) });
     await screen.findByText('Second ticket');
     gate.resolve();
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await delivered.promise;
+    await flushPromises();
   };
 
   it.each(['success', 'conflict'] as const)(
@@ -162,17 +168,21 @@ describe('競合（409）の回復', () => {
     '別のチケットに切り替えたあとに届いた再取得の%s結果は、画面に反映しないこと',
     async (outcome) => {
       const gate = deferred();
+      const delivered = deferred();
       let reloads = 0;
       overrideApi(
         http.get(apiUrl('/api/tickets/1'), async () => {
           if (++reloads === 1) return HttpResponse.json({ data: serverTicket });
           await gate.promise;
+          const response =
+            outcome === 'success'
+              ? HttpResponse.json({
+                  data: { ...serverTicket, title: 'Late reload', version: 9 },
+                })
+              : HttpResponse.json({ message: 'denied' }, { status: 403 });
+          delivered.resolve();
 
-          return outcome === 'success'
-            ? HttpResponse.json({
-                data: { ...serverTicket, title: 'Late reload', version: 9 },
-              })
-            : HttpResponse.json({ message: 'denied' }, { status: 403 });
+          return response;
         }),
         recordUpdates(conflictResponse).handler,
         ticketApi.ticket(ticketFixture({ id: '2', title: 'Second ticket' })),
@@ -186,7 +196,8 @@ describe('競合（409）の回復', () => {
       await screen.findByText('Second ticket');
 
       gate.resolve();
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await delivered.promise;
+      await flushPromises();
 
       expect(screen.getByText('Second ticket')).toBeInTheDocument();
       expect(screen.queryByText('Late reload')).not.toBeInTheDocument();
