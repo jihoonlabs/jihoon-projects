@@ -22,7 +22,7 @@ class RosterTests(unittest.TestCase):
                 if entry["side"] == "SUPER":
                     self.assertEqual(weapon_range, 1, (entry["id"], name))
                 else:
-                    self.assertTrue(weapon_range >= 2 or name == "SABER",
+                    self.assertTrue(weapon_range >= 2 or name == "BLADE",
                                     (entry["id"], name))
 
     def test_size_classes_cover_small_medium_and_large(self):

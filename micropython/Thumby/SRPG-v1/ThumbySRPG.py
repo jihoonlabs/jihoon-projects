@@ -159,7 +159,7 @@ def draw_weapon_menu():
     display = thumby.display
     display.fill(0)
     use_font(FONT_SMALL)
-    draw_text(selected_unit["id"] + " WEAPON", 2, 0)
+    draw_text("WEAPON", 2, 0)
     draw_text_right("POW RNG", 70, 0)
     display.drawLine(0, 5, SCREEN_W - 1, 5, 1)
     draw_weapon_rows(selected_unit["weapons"], weapon_index)
@@ -975,7 +975,7 @@ def run_benchmark():
         state = STATE_ATTACK
         selected_unit = unit
         attack_target = enemy
-        attack_weapon = unit["weapons"][frame % 2]
+        attack_weapon = unit["weapons"][frame % len(unit["weapons"])]
         attack_is_special = False
         attack_phase = 2 + (frame // 8) % 2
         attack_timer = frame % 8
