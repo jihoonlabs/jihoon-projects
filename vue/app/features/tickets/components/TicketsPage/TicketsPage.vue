@@ -2,6 +2,7 @@
 import { useAuthStore } from '~/features/auth/store/useAuthStore';
 import type { Ticket } from '../../types/ticket';
 
+import { useBoardMoves } from '../../composables/useBoardMoves';
 import { useBoardWriteAccess } from '../../composables/useBoardWriteAccess';
 import { useProjectMembers } from '../../composables/useProjectMembers';
 import { useProjectSelection } from '../../composables/useProjectSelection';
@@ -18,8 +19,16 @@ import TicketModal from '../TicketModal/TicketModal.vue';
 const auth = useAuthStore();
 const demoMode = useRuntimeConfig().public.demoMode === true;
 const store = useTicketStore();
-const { projects, selectedProjectId, loading, error, select, retry } =
-  useProjectSelection();
+const {
+  projects,
+  selectedProjectId,
+  loading,
+  error,
+  select,
+  retry,
+  refreshBoardVersions,
+  setBoardVersion,
+} = useProjectSelection();
 const members = useProjectMembers(selectedProjectId);
 const { searchQuery, assigneeFilter, reset } = useTicketFilters();
 const openedTicket = ref<Ticket | null>(null);
@@ -51,6 +60,17 @@ const access = useBoardWriteAccess({
   membersProjectId: members.membersProjectId,
   membersError: members.error,
   currentMembership: members.currentMembership,
+});
+const { dragEnabled, pickedId, onCardKeydown, onPointerDrop } = useBoardMoves({
+  store,
+  selectedProjectId,
+  selectedProject,
+  canWrite: access.canWrite,
+  loading,
+  searchQuery,
+  assigneeFilter,
+  setBoardVersion,
+  refreshBoardVersions,
 });
 const projectColors = computed(() =>
   Object.fromEntries(
@@ -127,9 +147,14 @@ async function selectProject(projectId: string) {
         v-for="column in columns"
         :key="column.id"
         :label="column.label"
+        :status="column.id"
         :tickets="column.tickets"
         :project-colors="projectColors"
+        :drag-enabled="dragEnabled"
+        :picked-id="pickedId"
         @open="openedTicket = $event"
+        @keydown="onCardKeydown"
+        @drop="onPointerDrop"
       />
     </div>
 
