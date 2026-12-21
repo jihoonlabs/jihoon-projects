@@ -8,7 +8,7 @@ ARTILLERY = "artillery"
 def place_roles(enemies, stage_index):
     # Teach one new enemy at a time; the frontmost spawn is usually first.
     scout = enemies[0]
-    scout.update(role=SCOUT, hp=36, max_hp=36, move=4, range=1, attack=16)
+    scout.update(role=SCOUT, airborne=True, hp=36, max_hp=36, move=4, range=1, attack=16)
     if stage_index >= 1:
         artillery = enemies[-1]
         artillery.update(role=ARTILLERY, hp=42, max_hp=42, move=1,

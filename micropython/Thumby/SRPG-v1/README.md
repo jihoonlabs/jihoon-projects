@@ -2,19 +2,19 @@
 
 표준 Thumby의 72×40 흑백 화면에서 플레이하는 턴제 로봇 SRPG입니다.
 리얼계 또는 슈퍼계로 시작해 전용 3맵을 지나면 반대 계열이 합류합니다.
-이후 공통 5맵을 진행합니다. 한 번에 8맵, 두 루트를 합치면 서로 다른 맵 11개입니다.
+이후 공통 5맵을 진행합니다. 한 번에 8맵, 두 루트를 합치면 서로 다른 맵 11개입니다. 아군은 리얼/슈퍼 각 4기와 전함입니다.
 
 ## 실행
 
 `ThumbySRPG.py`, `assets.py`, `campaign.py`, `enemy_ai.py`, `finisher_fx.py`,
-`rules.py`를 Thumby의 같은 게임 폴더에 복사하고 `ThumbySRPG.py`를 실행합니다.
+`rules.py`를 Thumby의 `/Games/ThumbySRPG/` 폴더에 함께 복사하고 `ThumbySRPG.py`를 실행합니다.
 기기에서의 실행은 아직 확인하지 않았습니다. 조작은 [매뉴얼](MANUAL.md)을 참고하세요.
 
 ## 코드 읽는 순서
 
-- [campaign.py](campaign.py): 루트별 맵 선택, 적 배치, 기체별 HP 개조
+- [campaign.py](campaign.py): 루트별 맵 선택, 적 배치, 기체별 HP·EN·장갑·명중·회피 개조
 - [enemy_ai.py](enemy_ai.py): 정찰기와 포격기의 이동 칸·표적 선택
-- [rules.py](rules.py): 지형과 점유를 반영한 이동 범위, 공격과 승패
+- [rules.py](rules.py): 지형과 점유를 반영한 이동 범위, 명중, 탄약과 승패
 - [ThumbySRPG.py](ThumbySRPG.py): 입력, 화면 전환, 전투와 인터미션 연결
 
 저장소 루트에서 테스트를 실행할 수 있습니다.

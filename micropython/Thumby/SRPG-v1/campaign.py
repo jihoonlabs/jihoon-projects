@@ -1,9 +1,13 @@
 """Stage layouts and route rules for the campaign prototype."""
 from enemy_ai import place_roles
-from rules import MAP_HEIGHT, MAP_TERRAIN, MAP_WIDTH, create_units
+from rules import MAP_HEIGHT, MAP_TERRAIN, MAP_WIDTH, create_units, uses_energy
 
 HP_CAP = 10
 HP_STEP = 5
+EN_STEP = 3
+ARMOR_STEP = 1
+HIT_STEP = 1
+EVADE_STEP = 1
 ROUTES = ("REAL", "SUPER")
 
 # Each entry keeps a short briefing label, wall tiles, and enemy spawn tiles
@@ -54,6 +58,26 @@ STAGE_COUNT = OPENING_COUNT + len(SHARED_STAGES)
 
 def upgrade_hp(levels, unit):
     """Invest one level on this ally only. Return false at level 10."""
+    return _upgrade(levels, unit)
+
+
+def upgrade_en(levels, unit):
+    return uses_energy(unit) and _upgrade(levels, unit)
+
+
+def upgrade_armor(levels, unit):
+    return _upgrade(levels, unit)
+
+
+def upgrade_accuracy(levels, unit):
+    return _upgrade(levels, unit)
+
+
+def upgrade_evasion(levels, unit):
+    return _upgrade(levels, unit)
+
+
+def _upgrade(levels, unit):
     if unit["team"] != "ally":
         return False
     unit_id = unit["id"]
@@ -86,7 +110,8 @@ def stage_terrain(index, route):
     return tuple("".join(row) for row in rows)
 
 
-def stage_units(index, levels, route="REAL"):
+def stage_units(index, levels, route="REAL", energy_levels=None, armor_levels=None,
+                accuracy_levels=None, evasion_levels=None):
     positions = stage_layout(index, route)[2]
     roster = create_units()
     allies = [u for u in roster if u["team"] == "ally"
@@ -98,4 +123,16 @@ def stage_units(index, levels, route="REAL"):
     for unit in allies:
         unit["max_hp"] += levels.get(unit["id"], 0) * HP_STEP
         unit["hp"] = unit["max_hp"]
+        if energy_levels:
+            unit["max_en"] += energy_levels.get(unit["id"], 0) * EN_STEP
+        unit["en"] = unit["max_en"]
+        if armor_levels:
+            unit["armor"] += armor_levels.get(unit["id"], 0) * ARMOR_STEP
+            unit["guard"] = unit["armor"]
+        unit["accuracy"] = unit.get("accuracy", 0)
+        unit["evasion"] = unit.get("evasion", 0)
+        if accuracy_levels:
+            unit["accuracy"] += accuracy_levels.get(unit["id"], 0) * HIT_STEP
+        if evasion_levels:
+            unit["evasion"] += evasion_levels.get(unit["id"], 0) * EVADE_STEP
     return allies + enemies

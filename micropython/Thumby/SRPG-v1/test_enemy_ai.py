@@ -16,7 +16,9 @@ class EnemyRoleTests(unittest.TestCase):
     @staticmethod
     def scenario():
         units = create_units()
-        ally, ship, scout, artillery = units[0], units[6], units[7], units[8]
+        ally = units[0]
+        ship = next(unit for unit in units if unit["kind"] == "SHIP")
+        scout, artillery = [unit for unit in units if unit["team"] == "enemy"][:2]
         ally["x"], ally["y"] = 4, 2
         place_roles((scout, artillery), 1)
         return ally, ship, scout, artillery

@@ -11,16 +11,16 @@ class SRPGRulesTests(unittest.TestCase):
     def setUp(self):
         self.units = create_units()
 
-    def test_roster_has_six_mechs_a_ship_and_eight_enemies(self):
+    def test_roster_has_eight_mechs_a_ship_and_eight_enemies(self):
         allies = alive_units(self.units, "ally")
         enemies = alive_units(self.units, "enemy")
-        self.assertEqual((len(allies), len(enemies)), (7, 8))
+        self.assertEqual((len(allies), len(enemies)), (9, 8))
         mechs = [unit for unit in allies if unit["kind"] != "SHIP"]
         self.assertEqual({unit["id"] for unit in mechs},
-                         {"RV", "RZ", "RF", "SG", "SM", "ST"})
+                         {"RV", "RZ", "RF", "RK", "SG", "SM", "ST", "SB"})
         self.assertEqual({unit["kind"] for unit in mechs}, {"REAL", "SUPER"})
-        self.assertEqual(sum(unit["kind"] == "REAL" for unit in allies), 3)
-        self.assertEqual(sum(unit["kind"] == "SUPER" for unit in allies), 3)
+        self.assertEqual(sum(unit["kind"] == "REAL" for unit in allies), 4)
+        self.assertEqual(sum(unit["kind"] == "SUPER" for unit in allies), 4)
         ship = next(unit for unit in allies if unit["kind"] == "SHIP")
         self.assertEqual((ship["x"], ship["y"], ship["hp"], ship["attack"],
                           ship["move"], ship["range"]), (0, 0, 100, 26, 0, 5))
@@ -40,12 +40,18 @@ class SRPGRulesTests(unittest.TestCase):
                       ("SHOULDER", "SHO", 24, 3, "shot")],
         }
         finishers = {"RV": "BIT", "RZ": "SALVO", "RF": "CANNON",
-                     "ST": "RUSH", "SM": "SLASH", "SG": "FLARE"}
+                     "ST": "RUSH", "SM": "SLASH", "SG": "FLARE",
+                     "RK": "SNIPE", "SB": "RAM"}
         for unit in real_units + super_units:
             weapons = unit["weapons"]
             self.assertEqual(len(weapons), 4)
+            expected = list(basics[unit["kind"]])
+            if unit["id"] == "RK":
+                expected = [("DAGGER", "DAG", 23, 1, "blade"),
+                            ("BURST", "SMG", 21, 2, "shot"),
+                            ("AIM PISTOL", "PST", 18, 3, "shot")]
             self.assertEqual([tuple(w[k] for k in ("name", "short", "power", "range", "style"))
-                              for w in weapons[:3]], basics[unit["kind"]])
+                              for w in weapons[:3]], expected)
             self.assertEqual([w["name"] for w in weapons if w.get("finisher")],
                              [finishers[unit["id"]]])
             self.assertEqual(weapons[-1]["effect"], finishers[unit["id"]])
@@ -129,7 +135,7 @@ class SpriteAssetTests(unittest.TestCase):
                          (360, 360, 360))
 
     def test_first_unit_specific_pixel_drafts_fit_the_16_by_16_canvas(self):
-        self.assertEqual(set(CUSTOM_BATTLE), {"RV", "SG", "SM", "ST"})
+        self.assertEqual(set(CUSTOM_BATTLE), {"RV", "SG", "SM", "ST", "RK"})
         self.assertEqual(len({CUSTOM_BATTLE[key] for key in ("SG", "SM", "ST")}), 3)
         for sprite in CUSTOM_BATTLE.values():
             self.assertEqual(len(sprite), 16)

@@ -1,4 +1,4 @@
-"""Original single-bit marks for the six fictional finisher effects."""
+"""Original single-bit marks for the fictional finisher effects."""
 
 
 def draw_finisher_fx(display, effect, tick, attacker_x):
@@ -9,6 +9,32 @@ def draw_finisher_fx(display, effect, tick, attacker_x):
             px = x + offset
             display.drawRectangle(px, y, 3, 3, 0)
             display.setPixel(px + 1, y + 1, 0)
+    elif effect == "DAGGER":
+        if tick >= 5:
+            p = min(49, attacker_x + 12)
+            display.drawLine(p, 18, p + 4, 13, 0)
+    elif effect == "BURST":
+        for offset, y in ((0, 14), (-5, 16), (-9, 18)):
+            display.drawLine(x + offset, y, x + offset + 2, y, 0)
+    elif effect == "PISTOL":
+        if tick < 3:
+            display.setPixel(49, 14, 0)
+            display.setPixel(49, 17, 0)
+        else:
+            display.drawLine(x - 3, 16, x, 16, 0)
+    elif effect == "SNIPE":
+        # Show a small target bracket, then a single thin shot.
+        if tick < 3:
+            display.drawRectangle(48, 13, 5, 5, 0)
+            display.setPixel(50, 15, 0)
+        else:
+            display.drawLine(24, 15, 44 + tick, 15, 0)
+            display.setPixel(44 + tick, 14, 0)
+    elif effect == "RAM":
+        p = min(44, attacker_x + 13)
+        for spread in (2, 5, 8):
+            display.drawLine(p + 6 - spread, 16 - spread, p + 7, 16, 0)
+            display.drawLine(p + 7, 16, p + 6 - spread, 16 + spread, 0)
     elif effect == "SALVO":
         for offset, y in ((0, 12), (5, 16), (10, 20)):
             display.drawLine(x - offset - 4, y, x - offset, y, 0)

@@ -27,12 +27,13 @@ MISSIONS = (
 
 
 def create_units():
-    """Return a fresh M1 roster; sprites differ while core stats stay balanced."""
+    """Return fresh units, including two compact specialist mechs."""
     allies = []
     roster = (
         ("RV", "REAL", 1, 2), ("SG", "SUPER", 1, 4),
         ("RZ", "REAL", 2, 3), ("SM", "SUPER", 2, 5),
         ("RF", "REAL", 3, 1), ("ST", "SUPER", 3, 6),
+        ("RK", "REAL", 3, 0), ("SB", "SUPER", 3, 5),
     )
     for unit_id, kind, x, y in roster:
         if kind == "REAL":
@@ -45,6 +46,7 @@ def create_units():
                 "RV": ("BIT", 34, 4, "beam"),
                 "RZ": ("SALVO", 32, 2, "shot"),
                 "RF": ("CANNON", 30, 5, "beam"),
+                "RK": ("SNIPE", 29, 5, "shot"),
             }[unit_id]
             en, armor, mobility = 30, 5, 24
         else:
@@ -57,17 +59,35 @@ def create_units():
                 "SG": ("FLARE", 40, 2, "beam"),
                 "SM": ("SLASH", 40, 2, "blade"),
                 "ST": ("RUSH", 41, 2, "fist"),
+                "SB": ("RAM", 39, 1, "fist"),
             }[unit_id]
             en, armor, mobility = 40, 8, 15
         # Provisional finisher tuning; keep the previous slot's power/range.
         name, power, reach, style = signature
         weapons.append({"name": name, "short": name[:4], "power": power,
                         "range": reach, "style": style, "finisher": True,
-                        "effect": name})
+                        "effect": name, "en_cost": 12 if kind == "REAL" else 15})
+        hp, move, evasion = 50, 3, 8 if kind == "REAL" else 0
+        if unit_id == "RK":
+            hp, move, evasion, armor, mobility = 40, 4, 16, 3, 30
+            en = 0
+            weapons[-1].pop("en_cost")
+            weapons[-1]["ammo"] = 2
+            weapons[:3] = [
+                {"name": "DAGGER", "short": "DAG", "power": 23, "range": 1,
+                 "style": "blade", "effect": "DAGGER", "ground_only": True},
+                {"name": "BURST", "short": "SMG", "power": 21, "range": 2,
+                 "style": "shot", "effect": "BURST", "ammo": 8},
+                {"name": "AIM PISTOL", "short": "PST", "power": 18, "range": 3,
+                 "style": "shot", "effect": "PISTOL", "hit_bonus": 10, "ammo": 6},
+            ]
+        elif unit_id == "SB":
+            hp, move, armor = 60, 2, 11
         allies.append({"id": unit_id, "team": "ally", "kind": kind,
-                       "x": x, "y": y, "hp": 50, "max_hp": 50,
+                       "x": x, "y": y, "hp": hp, "max_hp": hp,
                        "en": en, "max_en": en, "armor": armor,
-                       "mobility": mobility, "attack": 20, "move": 3,
+                       "mobility": mobility, "accuracy": 0,
+                       "evasion": evasion, "attack": 20, "move": move,
                        "range": 2, "guard": armor, "weapons": weapons,
                        "moved": False, "acted": False})
     # The battleship doubles as the protected base and a long-range support unit.
@@ -148,13 +168,41 @@ def in_range(attacker, defender, weapon=None):
     return distance <= weapon_range
 
 
-def resolve_attack(attacker, defender, special=False, weapon=None):
-    """Apply a deterministic hit so the prototype can focus on readable combat."""
+def can_use_weapon(unit, weapon):
+    return weapon.get("ammo", 1) > 0 and unit.get("en", 0) >= weapon.get("en_cost", 0)
+
+
+def can_target_weapon(weapon, defender):
+    return not (weapon.get("ground_only", False) and defender.get("airborne", False))
+
+
+def uses_energy(unit):
+    return any(weapon.get("en_cost", 0) for weapon in unit.get("weapons", ()))
+
+
+def hit_percent(attacker, defender, weapon=None):
+    bonus = weapon.get("hit_bonus", 0) if weapon is not None else 0
+    return max(5, min(100, 85 + attacker.get("accuracy", 0)
+                      + bonus - defender.get("evasion", 0)))
+
+
+def resolve_attack(attacker, defender, special=False, weapon=None, roll=0):
+    """Resolve one attack using an injected 0–99 roll."""
+    if weapon is not None:
+        if not can_use_weapon(attacker, weapon) or not can_target_weapon(weapon, defender):
+            return 0
+        if "ammo" in weapon:
+            weapon["ammo"] -= 1
+        cost = weapon.get("en_cost", 0)
+        if cost:
+            attacker["en"] -= cost
+    attacker["acted"] = True
+    if roll >= hit_percent(attacker, defender, weapon):
+        return 0
     power = weapon["power"] if weapon is not None else attacker["attack"] + (10 if special else 0)
     armor = defender.get("armor", defender["guard"])
     damage = max(1, power - armor)
     defender["hp"] = max(0, defender["hp"] - damage)
-    attacker["acted"] = True
     return damage
 
 

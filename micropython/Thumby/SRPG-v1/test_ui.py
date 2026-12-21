@@ -49,6 +49,7 @@ for button_name in ("U", "D", "L", "R", "A", "B"):
     setattr(fake_thumby, "button" + button_name, FakeButton())
 sys.modules["thumby"] = fake_thumby
 game = importlib.import_module("ThumbySRPG")
+game.roll_attack = lambda: 0  # keep existing UI fixtures deterministic
 
 
 class SRPGMenuTests(unittest.TestCase):
@@ -60,7 +61,7 @@ class SRPGMenuTests(unittest.TestCase):
             getattr(fake_thumby, "button" + name).edge = False
 
     def test_weapon_menu_fits_every_loadout_inside_the_72_pixel_screen(self):
-        for unit in create_units()[:7]:
+        for unit in (u for u in create_units() if u["team"] == "ally"):
             game.selected_unit = unit
             game.weapon_index = 0
             fake_display.text = []
@@ -160,8 +161,8 @@ class SRPGMenuTests(unittest.TestCase):
         packed = bytearray(360)
         frames = []
         fake_display.blit = lambda frame, *_args: frames.append(frame)
-        saved_real = getattr(game.assets, "REAL_FINISHER_CUTINS", None)
-        saved_super = getattr(game.assets, "SUPER_FINISHER_CUTINS", None)
+        saved_real = game.assets.REAL_FINISHER_CUTINS
+        saved_super = game.assets.SUPER_FINISHER_CUTINS
         game.assets.REAL_FINISHER_CUTINS = {"RV": packed}
         game.assets.SUPER_FINISHER_CUTINS = {}
         try:
@@ -174,14 +175,8 @@ class SRPGMenuTests(unittest.TestCase):
             self.assertEqual(len(frames), 4)
         finally:
             del fake_display.blit
-            if saved_real is None:
-                del game.assets.REAL_FINISHER_CUTINS
-            else:
-                game.assets.REAL_FINISHER_CUTINS = saved_real
-            if saved_super is None:
-                del game.assets.SUPER_FINISHER_CUTINS
-            else:
-                game.assets.SUPER_FINISHER_CUTINS = saved_super
+            game.assets.REAL_FINISHER_CUTINS = saved_real
+            game.assets.SUPER_FINISHER_CUTINS = saved_super
 
     def test_melee_lunges_and_ranged_fire_recoils(self):
         game.selected_unit = create_units()[0]

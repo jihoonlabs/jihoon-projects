@@ -1,6 +1,7 @@
 """Playable first-pass tactical SRPG for the standard monochrome Thumby."""
 
 import gc
+from random import getrandbits
 import thumby
 import assets
 
@@ -11,12 +12,14 @@ from assets import (ENEMY_BATTLE, ENEMY_ICON, REAL_BATTLE, REAL_CUTIN,
                     REAL_ICON, SHIP_BATTLE, SHIP_CUTIN, SHIP_ICON,
                     SUPER_BATTLE, SUPER_CUTIN, SUPER_ICON, CUSTOM_BATTLE)
 from assets import draw_bitmap
-from campaign import (HP_CAP, HP_STEP, ROUTES, STAGE_COUNT, stage_terrain,
-                      stage_title, stage_units, upgrade_hp)
+from campaign import (ARMOR_STEP, EN_STEP, EVADE_STEP, HIT_STEP, HP_CAP,
+                      HP_STEP, ROUTES, STAGE_COUNT, stage_terrain, stage_title,
+                      stage_units, upgrade_accuracy, upgrade_armor, upgrade_en,
+                      upgrade_evasion, upgrade_hp)
 from rules import (BASE_MAX_HP, BASE_TILE, MAP_HEIGHT,
-                   MAP_WIDTH, alive_units,
-                   in_range, mission_result, reachable_tiles,
-                   resolve_attack, resolve_base_attack, reset_turn, unit_at)
+                   MAP_WIDTH, alive_units, can_target_weapon, can_use_weapon,
+                   hit_percent, in_range, mission_result, reachable_tiles,
+                   resolve_attack, resolve_base_attack, reset_turn, unit_at, uses_energy)
 
 SCREEN_W = 72
 SCREEN_H = 40
@@ -43,9 +46,24 @@ mission_index = 0
 route_index = 0
 hp_levels = {}
 deployed_hp_levels = {}
+en_levels = {}
+deployed_en_levels = {}
+armor_levels = {}
+deployed_armor_levels = {}
+accuracy_levels, deployed_accuracy_levels = {}, {}
+evasion_levels, deployed_evasion_levels = {}, {}
+# Display label, stat key, per-level increase, purchased and deployed levels.
+UPGRADE_OPTIONS = (
+    ("HP", "max_hp", HP_STEP, hp_levels, deployed_hp_levels, upgrade_hp),
+    ("EN", "max_en", EN_STEP, en_levels, deployed_en_levels, upgrade_en),
+    ("ARM", "armor", ARMOR_STEP, armor_levels, deployed_armor_levels, upgrade_armor),
+    ("HIT", "accuracy", HIT_STEP, accuracy_levels, deployed_accuracy_levels, upgrade_accuracy),
+    ("EVA", "evasion", EVADE_STEP, evasion_levels, deployed_evasion_levels, upgrade_evasion),
+)
 terrain = stage_terrain(0, ROUTES[0])
 units = stage_units(0, hp_levels, ROUTES[0])
 intermission_index = 0
+intermission_stat = 0
 cursor_x = 1
 cursor_y = 2
 camera_x = 0
@@ -108,17 +126,30 @@ def draw_hangar_background():
 def draw_weapon_menu():
     display = thumby.display
     display.fill(0)
-    draw_text(selected_unit["id"] + " WEAPON", 1, 0)
+    resource = "AMMO" if selected_unit["max_en"] == 0 else "EN " + str(selected_unit["en"])
+    draw_text(selected_unit["id"] + " " + resource, 1, 0)
     weapons = selected_unit["weapons"]
     for index, weapon in enumerate(weapons):
         y = 6 + index * 5
-        line = weapon["short"] + " " + str(weapon["power"]) + " R" + str(weapon["range"])
+        cost = weapon.get("en_cost", 0)
+        if "ammo" in weapon:
+            line = (weapon["short"][:3] + " " + str(weapon["power"])
+                    + "R" + str(weapon["range"]) + "A" + str(weapon["ammo"]))
+        elif cost:
+            line = (weapon["short"][:3] + " " + str(weapon["power"])
+                    + "R" + str(weapon["range"]) + "E" + str(cost))
+        else:
+            line = weapon["short"] + " " + str(weapon["power"]) + " R" + str(weapon["range"])
         if index == weapon_index:
             display.drawFilledRectangle(0, y - 1, 72, 6, 1)
             draw_text(line, 2, y, 0)
         else:
             draw_text(line, 2, y, 1)
-    draw_text("A:OK B:BACK", 1, 34)
+    active = weapons[weapon_index]
+    hint = "A:OK B:BACK"
+    if not can_use_weapon(selected_unit, active):
+        hint = "NO AMMO" if active.get("ammo") == 0 else "EN LOW"
+    draw_text(hint, 1, 34)
 
 
 def draw_status_screen(unit):
@@ -126,7 +157,11 @@ def draw_status_screen(unit):
     display.fill(0)
     draw_text(unit["id"] + " " + unit["kind"], 1, 0)
     draw_text("HP " + str(unit["hp"]) + "/" + str(unit["max_hp"]), 1, 7)
-    draw_text("EN " + str(unit["en"]) + "/" + str(unit["max_en"]), 1, 13)
+    if unit["max_en"]:
+        draw_text("EN " + str(unit["en"]) + "/" + str(unit["max_en"]), 1, 13)
+    else:
+        rounds = "/".join(str(w["ammo"]) for w in unit["weapons"] if "ammo" in w)
+        draw_text("AMMO " + rounds, 1, 13)
     draw_text("ARM " + str(unit["armor"]), 1, 19)
     draw_text("MOB " + str(unit["mobility"]), 1, 25)
     draw_text("MOVE " + str(unit["move"]), 1, 31)
@@ -175,7 +210,8 @@ def draw_map():
                 elif unit["kind"] == "SHIP":
                     icon = SHIP_ICON
                 else:
-                    icon = REAL_ICON if unit["kind"] == "REAL" else SUPER_ICON
+                    default = REAL_ICON if unit["kind"] == "REAL" else SUPER_ICON
+                    icon = assets.SMALL_MECH_MAP_ICONS.get(unit["id"], default)
                 draw_bitmap(display, x, y, icon)
                 if unit["team"] == "enemy":
                     role = unit.get("role")
@@ -220,7 +256,15 @@ def draw_map():
                 draw_text(label, overlay_x + 2, y, 1)
     elif state in (STATE_MOVE, STATE_TARGET):
         draw_text("MOVE" if state == STATE_MOVE else "TARGET", 1, 1)
-        draw_text(message[:4], 1, 8)
+        draw_text(message if message == "NO AIR" else message[:4], 1, 8)
+        if state == STATE_TARGET:
+            target = unit_at(units, cursor_x, cursor_y)
+            if target is not None and target["team"] == "enemy":
+                if target.get("airborne", False):
+                    draw_text("AIR", 43, 8)
+                if (in_range(selected_unit, target, selected_weapon)
+                        and can_target_weapon(selected_weapon, target)):
+                    draw_text(str(hit_percent(selected_unit, target, selected_weapon)) + "%", 47, 1)
         draw_text("A:OK B:BK", 1, 34)
 
 
@@ -306,7 +350,7 @@ def draw_battle_units(attacker, defender, impact=False):
     draw_text(attack_name(attacker), 3, 34, 0)
 
 
-def draw_battle_gauges(display, unit, label_x, bar_x, bar_width, energy_x):
+def draw_battle_gauges(display, unit, label_x, bar_x, bar_width, energy_x, weapon=None):
     """Show an HP bar and a compact numeric EN value for each fighter."""
     hp = max(0, min(unit["max_hp"], unit["hp"]))
     en = max(0, min(unit.get("max_en", 0), unit.get("en", 0)))
@@ -315,7 +359,11 @@ def draw_battle_gauges(display, unit, label_x, bar_x, bar_width, energy_x):
     display.drawRectangle(bar_x, 4, bar_width, 3, 0)
     display.drawFilledRectangle(bar_x + 1, 5,
                                 hp * (bar_width - 2) // max_hp, 1, 0)
-    draw_text("EN" + str(en), energy_x, 8, 0)
+    if weapon is not None and "ammo" in weapon:
+        resource = "AM" + str(weapon["ammo"])
+    else:
+        resource = "EN" + str(en) if unit["max_en"] else "--"
+    draw_text(resource, energy_x, 8, 0)
 
 
 def draw_combat_status(attacker, defender, result=False):
@@ -326,11 +374,11 @@ def draw_combat_status(attacker, defender, result=False):
     display.drawLine(0, 32, 71, 32, 0)
     draw_text(attacker["id"], 1, 0, 0)
     draw_text(defender["id"], 60, 0, 0)
-    draw_battle_gauges(display, attacker, 1, 10, 25, 1)
+    draw_battle_gauges(display, attacker, 1, 10, 25, 1, attack_weapon)
     draw_battle_gauges(display, defender, 36, 45, 26, 52)
     draw_text(attack_name(attacker), 3, 34, 0)
     if result:
-        draw_text("-" + str(attack_damage), 52, 34, 0)
+        draw_text("MISS" if attack_damage == 0 else "-" + str(attack_damage), 46, 34, 0)
 
 
 def draw_combat_mech(display, unit, x, y, facing=1, pose="idle", weapon=None):
@@ -340,7 +388,15 @@ def draw_combat_mech(display, unit, x, y, facing=1, pose="idle", weapon=None):
 
     forward_hand = (15, 7 if pose == "strike" else 9) if pose in ("strike", "recover") else (12, 7)
     custom_rows = CUSTOM_BATTLE.get(unit["id"])
+    if custom_rows and unit["id"] == "RK":
+        effect = weapon.get("effect") if weapon is not None else None
+        layer = assets.KITE_WEAPON_LAYERS.get(effect, assets.KITE_WEAPON_LAYERS["BURST"])
+        draw_custom_mech(display, x, y, custom_rows, facing)
+        draw_custom_mech(display, x, y, layer, facing)
+        return
     if custom_rows:
+        if unit["id"] in assets.SMALL_MECH_MAP_ICONS:
+            forward_hand = (14 if pose == "strike" else 12, 11)
         draw_custom_mech(display, x, y, custom_rows, facing)
     else:
         # Head, visor, and an antenna give the compact fallback a robot read.
@@ -434,6 +490,12 @@ def start_attack(weapon):
     if not in_range(selected_unit, target, weapon):
         message = "OUT RANGE"
         return
+    if not can_target_weapon(weapon, target):
+        message = "NO AIR"
+        return
+    if not can_use_weapon(selected_unit, weapon):
+        message = "NO AMMO" if weapon.get("ammo") == 0 else "EN LOW"
+        return
     attack_target = target
     attack_weapon = weapon
     attack_is_special = weapon.get("finisher", False)
@@ -464,6 +526,13 @@ def finish_attack():
         state = STATE_MAP
 
 
+def roll_attack():
+    roll = getrandbits(7)
+    while roll >= 100:
+        roll = getrandbits(7)
+    return roll
+
+
 def update_attack():
     global attack_phase, attack_timer, attack_damage
     attack_timer += 1
@@ -478,7 +547,7 @@ def update_attack():
     elif attack_phase == 2:
         if attack_timer >= 8:
             attack_damage = resolve_attack(selected_unit, attack_target,
-                                           attack_is_special, attack_weapon)
+                                           attack_is_special, attack_weapon, roll_attack())
             attack_phase = 3
             attack_timer = 0
     elif attack_phase == 3 and attack_timer >= 8:
@@ -510,7 +579,7 @@ def enemies_turn():
             destination, target = plan_special_enemy(enemy, allies, units, terrain)
             enemy["x"], enemy["y"] = destination
             if target is not None:
-                resolve_attack(enemy, target)
+                resolve_attack(enemy, target, roll=roll_attack())
                 if target["kind"] == "SHIP":
                     base_hp = target["hp"]
             continue
@@ -528,7 +597,7 @@ def enemies_turn():
             break
         nearest = min(allies, key=lambda ally: abs(ally["x"] - enemy["x"]) + abs(ally["y"] - enemy["y"]))
         if in_range(enemy, nearest):
-            resolve_attack(enemy, nearest)
+            resolve_attack(enemy, nearest, roll=roll_attack())
             if nearest["kind"] == "SHIP":
                 base_hp = nearest["hp"]
         elif (abs(enemy["x"] - BASE_TILE[0]) + abs(enemy["y"] - BASE_TILE[1])
@@ -623,7 +692,10 @@ def handle_weapon_input():
     elif thumby.buttonB.justPressed():
         state = STATE_COMMAND
     elif thumby.buttonA.justPressed():
-        selected_weapon = weapons[weapon_index]
+        weapon = weapons[weapon_index]
+        if not can_use_weapon(selected_unit, weapon):
+            return
+        selected_weapon = weapon
         cursor_x, cursor_y = selected_unit["x"], selected_unit["y"]
         message = selected_weapon["short"]
         move_cursor(1, 0)
@@ -651,9 +723,11 @@ def start_mission(index):
     mission_index = index
     route = ROUTES[route_index]
     terrain = stage_terrain(index, route)
-    units = stage_units(index, hp_levels, route)
-    deployed_hp_levels.clear()
-    deployed_hp_levels.update(hp_levels)
+    units = stage_units(index, hp_levels, route, en_levels, armor_levels,
+                        accuracy_levels, evasion_levels)
+    for _, _, _, purchased, deployed, _ in UPGRADE_OPTIONS:
+        deployed.clear()
+        deployed.update(purchased)
     base_hp = next(unit["hp"] for unit in units if unit["kind"] == "SHIP")
     cursor_x, cursor_y = units[0]["x"], units[0]["y"]
     camera_x = camera_y = menu_index = weapon_index = 0
@@ -665,14 +739,19 @@ def start_mission(index):
 
 
 def handle_intermission_input():
-    global intermission_index
+    global intermission_index, intermission_stat
     allies = [unit for unit in units if unit["team"] == "ally"]
     if thumby.buttonU.justPressed():
         intermission_index = (intermission_index - 1) % len(allies)
     elif thumby.buttonD.justPressed():
         intermission_index = (intermission_index + 1) % len(allies)
+    elif thumby.buttonL.justPressed():
+        intermission_stat = (intermission_stat - 1) % len(UPGRADE_OPTIONS)
+    elif thumby.buttonR.justPressed():
+        intermission_stat = (intermission_stat + 1) % len(UPGRADE_OPTIONS)
     elif thumby.buttonA.justPressed():
-        upgrade_hp(hp_levels, allies[intermission_index])
+        _, _, _, purchased, _, upgrade = UPGRADE_OPTIONS[intermission_stat]
+        upgrade(purchased, allies[intermission_index])
     elif thumby.buttonB.justPressed():
         start_mission(mission_index + 1)
 
@@ -681,19 +760,22 @@ def draw_intermission():
     thumby.display.fill(0)
     allies = [unit for unit in units if unit["team"] == "ally"]
     unit = allies[intermission_index]
-    level = hp_levels.get(unit["id"], 0)
-    # This unit already includes its deployed upgrade; show only the new delta.
-    next_hp = unit["max_hp"] + (level - deployed_hp_levels.get(unit["id"], 0)) * HP_STEP
+    unit_id = unit["id"]
+    label, key, step, purchased, deployed, _ = UPGRADE_OPTIONS[intermission_stat]
+    level = purchased.get(unit_id, 0)
+    value = unit[key] + (level - deployed.get(unit_id, 0)) * step
+    button = "EN:N/A" if label == "EN" and not uses_energy(unit) else "A:+" + label
     draw_text("INTERMISSION", 0, 0)
-    draw_text("< " + unit["id"] + " >  U/D", 1, 10)
-    draw_text("H" + str(next_hp)
-              + " L" + str(level) + "/10", 1, 20)
-    draw_text(("A:MAX" if level == HP_CAP else "A:+HP")
+    draw_text("< " + unit_id + " >  U/D", 1, 9)
+    prefix = label if label in ("HIT", "EVA") else label[0]
+    draw_text(prefix + str(value) + " L" + str(level) + "/10", 0, 18)
+    draw_text("L/R STAT", 1, 25)
+    draw_text(("A:MAX" if level == HP_CAP else button)
               + " B:" + str(mission_index + 2), 1, 32)
 
 
 def update():
-    global state, intermission_index, route_index
+    global state, intermission_index, intermission_stat, route_index
     global attack_phase, attack_timer, attack_damage
     if state == STATE_TITLE:
         if thumby.buttonL.justPressed():
@@ -721,10 +803,10 @@ def update():
                 finish_attack()
             else:
                 # Skipping the action still displays its final HP/EN result.
-                if attack_damage == 0:
+                if attack_phase < 3:
                     attack_damage = resolve_attack(
                         selected_unit, attack_target, attack_is_special,
-                        attack_weapon)
+                        attack_weapon, roll_attack())
                 attack_phase = 4
                 attack_timer = 0
         else:
@@ -732,9 +814,11 @@ def update():
     elif state == STATE_VICTORY and thumby.buttonA.justPressed():
         if mission_index + 1 < STAGE_COUNT:
             intermission_index = 0
+            intermission_stat = 0
             state = STATE_INTERMISSION
         else:
-            hp_levels.clear()
+            for _, _, _, purchased, _, _ in UPGRADE_OPTIONS:
+                purchased.clear()
             state = STATE_TITLE
     elif state == STATE_INTERMISSION:
         handle_intermission_input()
