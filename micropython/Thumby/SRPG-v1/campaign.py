@@ -3,9 +3,9 @@ from enemy_ai import place_roles
 from rules import MAP_HEIGHT, MAP_TERRAIN, MAP_WIDTH, create_units, uses_energy
 
 HP_CAP = 10
-HP_STEP = 5
+HP_STEP = 50
 EN_STEP = 3
-ARMOR_STEP = 1
+ARMOR_STEP = 10
 HIT_STEP = 1
 EVADE_STEP = 1
 ROUTES = ("REAL", "SUPER")

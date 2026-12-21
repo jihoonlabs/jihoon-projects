@@ -50,12 +50,12 @@ class EnergyTests(unittest.TestCase):
         self.assertIn("E36 L2/10", [row[0] for row in fake_display.text])
         self.press("B")
         self.assertEqual((game.units[0]["en"], game.units[0]["max_en"],
-                          game.units[0]["hp"]), (36, 36, 55))
-        self.assertEqual((game.units[1]["en"], game.units[1]["hp"]), (30, 50))
+                          game.units[0]["hp"]), (36, 36, 550))
+        self.assertEqual((game.units[1]["en"], game.units[1]["hp"]), (30, 500))
         game.units[0]["en"] = 0
         game.state = game.STATE_DEFEAT
         self.press("A")
-        self.assertEqual((game.units[0]["en"], game.units[0]["hp"]), (36, 55))
+        self.assertEqual((game.units[0]["en"], game.units[0]["hp"]), (36, 550))
         game.start_mission(7)
         game.state = game.STATE_VICTORY
         self.press("A")
@@ -110,6 +110,6 @@ class EnergyTests(unittest.TestCase):
                     game.update()
                 self.press("B")
                 self.assertEqual(game.attack_phase, 4)
-                self.assertEqual((unit["en"], target["hp"]), (18, hp - 29))
+                self.assertEqual((unit["en"], target["hp"]), (18, hp - 261))
                 self.press("B")
                 self.assertEqual(unit["en"], 18)

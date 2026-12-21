@@ -75,10 +75,10 @@ class EnemyRoleTests(unittest.TestCase):
     def test_enemy_turn_applies_artillery_damage_to_ship_and_base(self):
         _, ship, _, artillery = self.scenario()
         artillery["x"], artillery["y"] = 4, 0
-        game.units, game.terrain, game.base_hp = [ship, artillery], FLOOR, 100
+        game.units, game.terrain, game.base_hp = [ship, artillery], FLOOR, 1000
         try:
             game.enemies_turn()
-            self.assertEqual((ship["hp"], game.base_hp), (92, 92))
+            self.assertEqual((ship["hp"], game.base_hp), (920, 920))
             self.assertFalse(artillery["acted"])
         finally:
             game.route_index = 0

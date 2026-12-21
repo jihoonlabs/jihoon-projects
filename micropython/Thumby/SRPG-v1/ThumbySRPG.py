@@ -17,7 +17,7 @@ from campaign import (ARMOR_STEP, EN_STEP, EVADE_STEP, HIT_STEP, HP_CAP,
                       stage_units, upgrade_accuracy, upgrade_armor, upgrade_en,
                       upgrade_evasion, upgrade_hp)
 from rules import (BASE_MAX_HP, BASE_TILE, MAP_HEIGHT,
-                   MAP_WIDTH, alive_units, can_target_weapon, can_use_weapon,
+                   MAP_WIDTH, MEDIUM, alive_units, can_target_weapon, can_use_weapon,
                    hit_percent, in_range, mission_result, reachable_tiles,
                    resolve_attack, resolve_base_attack, reset_turn, unit_at, uses_energy)
 
@@ -136,7 +136,7 @@ def draw_weapon_menu():
             line = (weapon["short"][:3] + " " + str(weapon["power"])
                     + "R" + str(weapon["range"]) + "A" + str(weapon["ammo"]))
         elif cost:
-            line = (weapon["short"][:3] + " " + str(weapon["power"])
+            line = (weapon["short"][:3] + str(weapon["power"])
                     + "R" + str(weapon["range"]) + "E" + str(cost))
         else:
             line = weapon["short"] + " " + str(weapon["power"]) + " R" + str(weapon["range"])
@@ -155,8 +155,8 @@ def draw_weapon_menu():
 def draw_status_screen(unit):
     display = thumby.display
     display.fill(0)
-    draw_text(unit["id"] + " " + unit["kind"], 1, 0)
-    draw_text("HP " + str(unit["hp"]) + "/" + str(unit["max_hp"]), 1, 7)
+    draw_text(unit["id"] + " " + unit["kind"] + " " + "SML"[unit.get("size", MEDIUM)], 1, 0)
+    draw_text("HP" + str(unit["hp"]) + "/" + str(unit["max_hp"]), 1, 7)
     if unit["max_en"]:
         draw_text("EN " + str(unit["en"]) + "/" + str(unit["max_en"]), 1, 13)
     else:
@@ -233,11 +233,11 @@ def draw_map():
         return
     if state == STATE_COMMAND:
         # The command/status overlay is contextual and appears only after A.
-        overlay_x = 42
+        overlay_x = 34
         display.drawFilledRectangle(overlay_x, 0, SCREEN_W - overlay_x, SCREEN_H, 0)
         display.drawRectangle(overlay_x, 0, SCREEN_W - overlay_x, SCREEN_H, 1)
         draw_text(selected_unit["id"], overlay_x + 3, 1)
-        draw_text("H" + str(selected_unit["hp"]), overlay_x + 14, 1)
+        draw_text(str(selected_unit["hp"]), overlay_x + 14, 1)
         hp_width = max(0, min(25, selected_unit["hp"] * 25 // selected_unit["max_hp"]))
         display.drawRectangle(overlay_x + 2, 7, 25, 4, 1)
         if hp_width:
@@ -262,6 +262,7 @@ def draw_map():
             if target is not None and target["team"] == "enemy":
                 if target.get("airborne", False):
                     draw_text("AIR", 43, 8)
+                draw_text("SML"[target.get("size", MEDIUM)], 65, 8)
                 if (in_range(selected_unit, target, selected_weapon)
                         and can_target_weapon(selected_weapon, target)):
                     draw_text(str(hit_percent(selected_unit, target, selected_weapon)) + "%", 47, 1)
@@ -346,7 +347,7 @@ def draw_battle_units(attacker, defender, impact=False):
     if impact:
         for x, y in ((47, 12), (50, 9), (53, 15), (48, 19), (56, 11), (58, 18)):
             display.setPixel(x, y, 0)
-        draw_text("-" + str(attack_damage), 52, 24, 0)
+        draw_text("-" + str(attack_damage), 46, 24, 0)
     draw_text(attack_name(attacker), 3, 34, 0)
 
 
@@ -375,10 +376,13 @@ def draw_combat_status(attacker, defender, result=False):
     draw_text(attacker["id"], 1, 0, 0)
     draw_text(defender["id"], 60, 0, 0)
     draw_battle_gauges(display, attacker, 1, 10, 25, 1, attack_weapon)
-    draw_battle_gauges(display, defender, 36, 45, 26, 52)
-    draw_text(attack_name(attacker), 3, 34, 0)
+    draw_battle_gauges(display, defender, 36, 45, 26, 46)
+    label = attack_name(attacker)
+    if result and attack_weapon is not None:
+        label = attack_weapon["short"]
+    draw_text(label, 3, 34, 0)
     if result:
-        draw_text("MISS" if attack_damage == 0 else "-" + str(attack_damage), 46, 34, 0)
+        draw_text("MISS" if attack_damage == 0 else "-" + str(attack_damage), 42, 34, 0)
 
 
 def draw_combat_mech(display, unit, x, y, facing=1, pose="idle", weapon=None):

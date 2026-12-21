@@ -32,7 +32,7 @@ class HitTests(unittest.TestCase):
         real, super_, *_, enemy = stage_units(3, {})
         self.assertEqual((hit_percent(enemy, real), hit_percent(enemy, super_)), (77, 85))
         self.assertEqual(resolve_attack(enemy, real, roll=77), 0)
-        self.assertEqual(real["hp"], 50)
+        self.assertEqual(real["hp"], 500)
         self.assertGreater(resolve_attack(enemy, real, roll=76), 0)
         self.assertEqual(hit_percent({"accuracy": 500}, super_), 100)
         self.assertEqual(hit_percent(enemy, {"evasion": 500}), 5)

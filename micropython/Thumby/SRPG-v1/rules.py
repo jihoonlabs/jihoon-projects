@@ -3,8 +3,13 @@
 MAP_WIDTH = 15
 MAP_HEIGHT = 10
 BASE_TILE = (0, 0)
-BASE_MAX_HP = 100
-BASE_GUARD = 5
+BASE_MAX_HP = 1000
+BASE_GUARD = 50
+SMALL, MEDIUM, LARGE = range(3)
+MECH_SIZES = {
+    "RV": SMALL, "RZ": MEDIUM, "RF": LARGE, "RK": SMALL,
+    "SG": LARGE, "SM": MEDIUM, "ST": SMALL, "SB": SMALL,
+}
 MAP_TERRAIN = (
     "...............",
     "..#.......#....",
@@ -38,66 +43,65 @@ def create_units():
     for unit_id, kind, x, y in roster:
         if kind == "REAL":
             weapons = [
-                {"name": "VULCAN", "short": "VUL", "power": 14, "range": 2, "style": "shot"},
-                {"name": "SABER", "short": "SAB", "power": 21, "range": 1, "style": "blade"},
-                {"name": "BEAM GUN", "short": "BEAM", "power": 24, "range": 3, "style": "beam"},
+                {"name": "VULCAN", "short": "VUL", "power": 140, "range": 2, "style": "shot"},
+                {"name": "SABER", "short": "SAB", "power": 210, "range": 1, "style": "blade"},
+                {"name": "BEAM GUN", "short": "BEAM", "power": 220, "range": 4, "style": "beam"},
             ]
             signature = {
-                "RV": ("BIT", 34, 4, "beam"),
-                "RZ": ("SALVO", 32, 2, "shot"),
-                "RF": ("CANNON", 30, 5, "beam"),
-                "RK": ("SNIPE", 29, 5, "shot"),
+                "RV": ("BIT", 340, 4, "beam"),
+                "RZ": ("SALVO", 320, 2, "shot"),
+                "RF": ("CANNON", 300, 5, "beam"),
+                "RK": ("SNIPE", 245, 5, "shot"),
             }[unit_id]
-            en, armor, mobility = 30, 5, 24
+            en, armor, mobility = 30, 50, 24
         else:
             weapons = [
-                {"name": "PUNCH", "short": "PCH", "power": 20, "range": 1, "style": "fist"},
-                {"name": "ARM BLAST", "short": "ARM", "power": 22, "range": 2, "style": "beam"},
-                {"name": "SHOULDER", "short": "SHO", "power": 24, "range": 3, "style": "shot"},
+                {"name": "PUNCH", "short": "PCH", "power": 260, "range": 1, "style": "fist"},
+                {"name": "ARM BLAST", "short": "ARM", "power": 220, "range": 2, "style": "beam"},
+                {"name": "SHOULDER", "short": "SHO", "power": 240, "range": 3, "style": "shot"},
             ]
             signature = {
-                "SG": ("FLARE", 40, 2, "beam"),
-                "SM": ("SLASH", 40, 2, "blade"),
-                "ST": ("RUSH", 41, 2, "fist"),
-                "SB": ("RAM", 39, 1, "fist"),
+                "SG": ("FLARE", 400, 2, "beam"),
+                "SM": ("SLASH", 400, 2, "blade"),
+                "ST": ("RUSH", 410, 2, "fist"),
+                "SB": ("RAM", 390, 1, "fist"),
             }[unit_id]
-            en, armor, mobility = 40, 8, 15
-        # Provisional finisher tuning; keep the previous slot's power/range.
+            en, armor, mobility = 40, 80, 15
         name, power, reach, style = signature
         weapons.append({"name": name, "short": name[:4], "power": power,
                         "range": reach, "style": style, "finisher": True,
                         "effect": name, "en_cost": 12 if kind == "REAL" else 15})
-        hp, move, evasion = 50, 3, 8 if kind == "REAL" else 0
+        hp, move, evasion = 500, 3, 8 if kind == "REAL" else 0
         if unit_id == "RK":
-            hp, move, evasion, armor, mobility = 40, 4, 16, 3, 30
+            hp, move, evasion, armor, mobility = 400, 4, 20, 30, 30
             en = 0
             weapons[-1].pop("en_cost")
             weapons[-1]["ammo"] = 2
             weapons[:3] = [
-                {"name": "DAGGER", "short": "DAG", "power": 23, "range": 1,
+                {"name": "DAGGER", "short": "DAG", "power": 175, "range": 1,
                  "style": "blade", "effect": "DAGGER", "ground_only": True},
-                {"name": "BURST", "short": "SMG", "power": 21, "range": 2,
+                {"name": "BURST", "short": "SMG", "power": 155, "range": 2,
                  "style": "shot", "effect": "BURST", "ammo": 8},
-                {"name": "AIM PISTOL", "short": "PST", "power": 18, "range": 3,
+                {"name": "AIM PISTOL", "short": "PST", "power": 145, "range": 3,
                  "style": "shot", "effect": "PISTOL", "hit_bonus": 10, "ammo": 6},
             ]
         elif unit_id == "SB":
-            hp, move, armor = 60, 2, 11
+            hp, move, armor = 600, 2, 110
         allies.append({"id": unit_id, "team": "ally", "kind": kind,
-                       "x": x, "y": y, "hp": hp, "max_hp": hp,
+                       "x": x, "y": y, "size": MECH_SIZES[unit_id], "hp": hp, "max_hp": hp,
                        "en": en, "max_en": en, "armor": armor,
                        "mobility": mobility, "accuracy": 0,
-                       "evasion": evasion, "attack": 20, "move": move,
+                       "evasion": evasion, "attack": 200, "move": move,
                        "range": 2, "guard": armor, "weapons": weapons,
                        "moved": False, "acted": False})
     # The battleship doubles as the protected base and a long-range support unit.
     allies.append({"id": "SH", "team": "ally", "kind": "SHIP",
-                   "x": BASE_TILE[0], "y": BASE_TILE[1], "hp": BASE_MAX_HP,
+                   "x": BASE_TILE[0], "y": BASE_TILE[1], "size": LARGE, "hp": BASE_MAX_HP,
                    "max_hp": BASE_MAX_HP, "en": 60, "max_en": 60,
-                   "armor": 10, "mobility": 0, "attack": 26, "move": 0,
-                   "range": 5, "guard": 10,
+                   "armor": 100, "mobility": 0, "attack": 260, "move": 0,
+                   "range": 5, "guard": 100,
                    "weapons": [{"name": "CANNON", "short": "CANN",
-                                "power": 26, "range": 5, "style": "beam"}],
+                                "power": 260, "range": 5, "style": "beam"}],
                    "moved": False, "acted": False})
     enemies = [
         {"id": "E1", "team": "enemy", "kind": "ENEMY", "x": 8, "y": 1},
@@ -110,9 +114,9 @@ def create_units():
         {"id": "E8", "team": "enemy", "kind": "ENEMY", "x": 13, "y": 5},
     ]
     for enemy in enemies:
-        enemy.update({"hp": 50, "max_hp": 50, "en": 20, "max_en": 20,
-                      "armor": 5, "mobility": 12, "attack": 20, "move": 3,
-                      "range": 2, "guard": 5, "moved": False,
+        enemy.update({"size": MEDIUM, "hp": 500, "max_hp": 500, "en": 20, "max_en": 20,
+                      "armor": 50, "mobility": 12, "attack": 200, "move": 3,
+                      "range": 2, "guard": 50, "moved": False,
                       "acted": False})
     return allies + enemies
 
@@ -186,6 +190,12 @@ def hit_percent(attacker, defender, weapon=None):
                       + bonus - defender.get("evasion", 0)))
 
 
+def damage_for(attacker, defender, power):
+    armor = defender.get("armor", defender.get("guard", 0))
+    size_gap = max(0, defender.get("size", MEDIUM) - attacker.get("size", MEDIUM))
+    return max(1, max(0, power - armor) * (100 - 10 * size_gap) // 100)
+
+
 def resolve_attack(attacker, defender, special=False, weapon=None, roll=0):
     """Resolve one attack using an injected 0–99 roll."""
     if weapon is not None:
@@ -199,9 +209,8 @@ def resolve_attack(attacker, defender, special=False, weapon=None, roll=0):
     attacker["acted"] = True
     if roll >= hit_percent(attacker, defender, weapon):
         return 0
-    power = weapon["power"] if weapon is not None else attacker["attack"] + (10 if special else 0)
-    armor = defender.get("armor", defender["guard"])
-    damage = max(1, power - armor)
+    power = weapon["power"] if weapon is not None else attacker["attack"] + (100 if special else 0)
+    damage = damage_for(attacker, defender, power)
     defender["hp"] = max(0, defender["hp"] - damage)
     return damage
 

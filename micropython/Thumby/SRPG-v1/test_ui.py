@@ -77,8 +77,8 @@ class SRPGMenuTests(unittest.TestCase):
         fake_display.text = []
         game.draw_status_screen(unit)
         shown = {text for text, _x, _y in fake_display.text}
-        self.assertEqual(shown, {"RV REAL", "HP 50/50", "EN 30/30",
-                                 "ARM 5", "MOB 24", "MOVE 3", "B:BK"})
+        self.assertEqual(shown, {"RV REAL S", "HP500/500", "EN 30/30",
+                                 "ARM 50", "MOB 24", "MOVE 3", "B:BK"})
         self.assertTrue(all(x + len(text) * 6 <= 72
                             for text, x, _y in fake_display.text))
 
@@ -107,7 +107,7 @@ class SRPGMenuTests(unittest.TestCase):
             if game.state != game.STATE_ATTACK:
                 break
             game.update_attack()
-        self.assertEqual(target["hp"], 15)
+        self.assertEqual(target["hp"], 150)
 
     def test_only_finisher_attacks_open_with_a_cut_in(self):
         game.units = create_units()
@@ -303,7 +303,7 @@ class SRPGMenuTests(unittest.TestCase):
         fake_display.text = []
         game.draw_map()
         labels = {text for text, _x, _y in fake_display.text}
-        self.assertTrue({"RV", "H50", "MOVE", "ATK", "STAT", "END"}.issubset(labels))
+        self.assertTrue({"RV", "500", "MOVE", "ATK", "STAT", "END"}.issubset(labels))
         self.assertNotIn("EN30", labels)
 
 

@@ -23,7 +23,7 @@ class SRPGRulesTests(unittest.TestCase):
         self.assertEqual(sum(unit["kind"] == "SUPER" for unit in allies), 4)
         ship = next(unit for unit in allies if unit["kind"] == "SHIP")
         self.assertEqual((ship["x"], ship["y"], ship["hp"], ship["attack"],
-                          ship["move"], ship["range"]), (0, 0, 100, 26, 0, 5))
+                          ship["move"], ship["range"]), (0, 0, 1000, 260, 0, 5))
         positions = {(unit["x"], unit["y"]) for unit in self.units}
         self.assertEqual(len(positions), len(self.units))
 
@@ -32,12 +32,12 @@ class SRPGRulesTests(unittest.TestCase):
         real_units = [unit for unit in allies if unit["kind"] == "REAL"]
         super_units = [unit for unit in allies if unit["kind"] == "SUPER"]
         basics = {
-            "REAL": [("VULCAN", "VUL", 14, 2, "shot"),
-                     ("SABER", "SAB", 21, 1, "blade"),
-                     ("BEAM GUN", "BEAM", 24, 3, "beam")],
-            "SUPER": [("PUNCH", "PCH", 20, 1, "fist"),
-                      ("ARM BLAST", "ARM", 22, 2, "beam"),
-                      ("SHOULDER", "SHO", 24, 3, "shot")],
+            "REAL": [("VULCAN", "VUL", 140, 2, "shot"),
+                     ("SABER", "SAB", 210, 1, "blade"),
+                     ("BEAM GUN", "BEAM", 220, 4, "beam")],
+            "SUPER": [("PUNCH", "PCH", 260, 1, "fist"),
+                      ("ARM BLAST", "ARM", 220, 2, "beam"),
+                      ("SHOULDER", "SHO", 240, 3, "shot")],
         }
         finishers = {"RV": "BIT", "RZ": "SALVO", "RF": "CANNON",
                      "ST": "RUSH", "SM": "SLASH", "SG": "FLARE",
@@ -47,9 +47,9 @@ class SRPGRulesTests(unittest.TestCase):
             self.assertEqual(len(weapons), 4)
             expected = list(basics[unit["kind"]])
             if unit["id"] == "RK":
-                expected = [("DAGGER", "DAG", 23, 1, "blade"),
-                            ("BURST", "SMG", 21, 2, "shot"),
-                            ("AIM PISTOL", "PST", 18, 3, "shot")]
+                expected = [("DAGGER", "DAG", 175, 1, "blade"),
+                            ("BURST", "SMG", 155, 2, "shot"),
+                            ("AIM PISTOL", "PST", 145, 3, "shot")]
             self.assertEqual([tuple(w[k] for k in ("name", "short", "power", "range", "style"))
                               for w in weapons[:3]], expected)
             self.assertEqual([w["name"] for w in weapons if w.get("finisher")],
@@ -57,7 +57,7 @@ class SRPGRulesTests(unittest.TestCase):
             self.assertEqual(weapons[-1]["effect"], finishers[unit["id"]])
         self.assertEqual((real_units[0]["en"], real_units[0]["armor"],
                           real_units[0]["mobility"], real_units[0]["move"]),
-                         (30, 5, 24, 3))
+                         (30, 50, 24, 3))
 
     def test_map_bounds_terrain_and_occupied_tiles_block_movement(self):
         unit = self.units[0]
@@ -84,12 +84,12 @@ class SRPGRulesTests(unittest.TestCase):
 
     def test_normal_and_special_damage_reduce_hp_and_mark_action(self):
         attacker, defender = self.units[0], self.units[3]
-        self.assertEqual(resolve_attack(attacker, defender), 12)
-        self.assertEqual(defender["hp"], 38)
+        self.assertEqual(resolve_attack(attacker, defender), 108)
+        self.assertEqual(defender["hp"], 392)
         self.assertTrue(attacker["acted"])
         attacker["acted"] = False
-        self.assertEqual(resolve_attack(attacker, defender, special=True), 22)
-        self.assertEqual(defender["hp"], 16)
+        self.assertEqual(resolve_attack(attacker, defender, special=True), 198)
+        self.assertEqual(defender["hp"], 194)
 
     def test_weapon_range_and_power_control_targeting_and_damage(self):
         attacker, defender = self.units[0], self.units[3]
@@ -98,12 +98,12 @@ class SRPGRulesTests(unittest.TestCase):
         defender["x"], defender["y"] = 4, 2
         self.assertFalse(in_range(attacker, defender))
         self.assertTrue(in_range(attacker, defender, beam))
-        self.assertEqual(resolve_attack(attacker, defender, weapon=beam), 16)
+        self.assertEqual(resolve_attack(attacker, defender, weapon=beam), 126)
         attacker["acted"] = False
         defender["hp"] = defender["max_hp"]
         defender["x"] = 5
         self.assertTrue(in_range(attacker, defender, finisher))
-        self.assertEqual(resolve_attack(attacker, defender, weapon=finisher), 26)
+        self.assertEqual(resolve_attack(attacker, defender, weapon=finisher), 234)
 
     def test_mission_result_distinguishes_victory_defeat_and_ongoing(self):
         self.assertIsNone(mission_result(self.units))
@@ -120,7 +120,7 @@ class SRPGRulesTests(unittest.TestCase):
 
     def test_enemy_base_strike_reduces_but_never_underflows_base_hp(self):
         attacker = self.units[-1]
-        self.assertEqual(resolve_base_attack(attacker, BASE_MAX_HP), 85)
+        self.assertEqual(resolve_base_attack(attacker, BASE_MAX_HP), 850)
         self.assertEqual(resolve_base_attack(attacker, 5), 0)
 
 

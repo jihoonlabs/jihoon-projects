@@ -80,17 +80,17 @@ class SmallMechTests(unittest.TestCase):
         self.assertEqual([w["range"] for w in kite["weapons"]], [1, 2, 3, 5])
         finish = kite["weapons"][-1]
         self.assertEqual((finish["name"], finish["ammo"]), ("SNIPE", 2))
-        target = dict(x=kite["x"] + 5, y=kite["y"], hp=50, armor=5, guard=5)
+        target = dict(x=kite["x"] + 5, y=kite["y"], hp=500, armor=50, guard=50)
         self.assertFalse(in_range(kite, target, kite["weapons"][2]))
         self.assertTrue(in_range(kite, target, finish))
-        self.assertEqual(resolve_attack(kite, target, weapon=finish), 24)
+        self.assertEqual(resolve_attack(kite, target, weapon=finish), 175)
         self.assertEqual((kite["en"], finish["ammo"]), (0, 1))
         self.assertEqual(allies["RV"]["weapons"][-1]["name"], "BIT")
 
     def test_aim_pistol_bonus_matches_display_and_damage_resolution(self):
         kite = next(u for u in stage_units(0, {}) if u["id"] == "RK")
         pistol = kite["weapons"][2]
-        target = dict(x=kite["x"] + 1, y=kite["y"], hp=50, armor=5, guard=5)
+        target = dict(x=kite["x"] + 1, y=kite["y"], hp=500, armor=50, guard=50)
         self.assertEqual(hit_percent(kite, target, pistol), 95)
         self.assertEqual(resolve_attack(kite, target, weapon=kite["weapons"][1], roll=90), 0)
         self.assertGreater(resolve_attack(kite, target, weapon=pistol, roll=90), 0)

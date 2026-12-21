@@ -55,7 +55,7 @@ class CampaignTests(unittest.TestCase):
         self.assertFalse(upgrade_hp(levels, second))
         self.assertFalse(upgrade_hp(levels, stage_units(0, levels)[-1]))
         stage = stage_units(OPENING_COUNT, levels)
-        self.assertEqual([u["hp"] for u in stage[:3]], [100, 50, 100])
+        self.assertEqual([u["hp"] for u in stage[:3]], [1000, 500, 1000])
 
     def test_routes_have_three_distinct_openings_and_five_shared_maps(self):
         self.assertEqual((OPENING_COUNT, STAGE_COUNT), (3, 8))
@@ -101,16 +101,16 @@ class CampaignTests(unittest.TestCase):
         self.clear()
         self.press("A")
         self.press("A")
-        self.assertIn("H55 L1/10", self.rendered_text())
+        self.assertIn("H550 L1/10", self.rendered_text())
         self.press("B")
-        self.assertEqual(game.units[0]["hp"], 55)
+        self.assertEqual(game.units[0]["hp"], 550)
         self.clear()
         self.press("A")
-        self.assertIn("H55 L1/10", self.rendered_text())
+        self.assertIn("H550 L1/10", self.rendered_text())
         self.press("A")
-        self.assertIn("H60 L2/10", self.rendered_text())
+        self.assertIn("H600 L2/10", self.rendered_text())
         self.press("B")
-        self.assertEqual(game.units[0]["hp"], 60)
+        self.assertEqual(game.units[0]["hp"], 600)
 
     def test_ship_upgrade_and_retry_preserve_route_and_hp(self):
         self.clear()
@@ -119,10 +119,10 @@ class CampaignTests(unittest.TestCase):
         self.assertIn("< SH >  U/D", self.rendered_text())
         self.press("A")
         self.press("B")
-        self.assertEqual(game.base_hp, 105)
+        self.assertEqual(game.base_hp, 1050)
         game.state = game.STATE_DEFEAT
         self.press("A")
-        self.assertEqual((game.mission_index, game.base_hp), (1, 105))
+        self.assertEqual((game.mission_index, game.base_hp), (1, 1050))
         self.assertTrue(all(not u["acted"] and not u["moved"] for u in game.units))
 
     def test_both_routes_join_on_map_four_and_finish_after_map_eight(self):
@@ -141,7 +141,7 @@ class CampaignTests(unittest.TestCase):
                     self.assertEqual(kinds, {route, "SHIP"} if index < OPENING_COUNT
                                      else {"REAL", "SUPER", "SHIP"})
                     first = next(u for u in game.units if u["id"] == first_id)
-                    self.assertEqual(first["hp"], 50 if index == 0 else 55)
+                    self.assertEqual(first["hp"], 500 if index == 0 else 550)
                     self.clear()
                     if index == STAGE_COUNT - 1:
                         self.assertIn("ROUTE CLEAR", self.rendered_text())

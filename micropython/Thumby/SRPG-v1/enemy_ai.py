@@ -1,5 +1,5 @@
 """Enemy roles for the tactical prototype, independent of display and input."""
-from rules import reachable_tiles
+from rules import LARGE, SMALL, reachable_tiles
 
 SCOUT = "scout"
 ARTILLERY = "artillery"
@@ -8,11 +8,11 @@ ARTILLERY = "artillery"
 def place_roles(enemies, stage_index):
     # Teach one new enemy at a time; the frontmost spawn is usually first.
     scout = enemies[0]
-    scout.update(role=SCOUT, airborne=True, hp=36, max_hp=36, move=4, range=1, attack=16)
+    scout.update(role=SCOUT, airborne=True, size=SMALL, hp=360, max_hp=360, move=4, range=1, attack=160)
     if stage_index >= 1:
         artillery = enemies[-1]
-        artillery.update(role=ARTILLERY, hp=42, max_hp=42, move=1,
-                         range=4, attack=18)
+        artillery.update(role=ARTILLERY, size=LARGE, hp=420, max_hp=420, move=1,
+                         range=4, attack=180)
 
 
 def distance_to(tile, unit):
