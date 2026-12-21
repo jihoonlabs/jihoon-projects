@@ -42,13 +42,10 @@ def create_units():
                 {"name": "BEAM GUN", "short": "BEAM", "power": 24, "range": 3, "style": "beam"},
             ]
             signature = {
-                "RV": ("RAIL", 34, 4),
-                "RZ": ("LANCE", 32, 2),
-                "RF": ("SCOPE", 30, 5),
+                "RV": ("BIT", 34, 4, "beam"),
+                "RZ": ("SALVO", 32, 2, "shot"),
+                "RF": ("CANNON", 30, 5, "beam"),
             }[unit_id]
-            weapons.append({"name": signature[0], "short": signature[0][:4],
-                            "power": signature[1], "range": signature[2],
-                            "style": "beam", "finisher": True})
             en, armor, mobility = 30, 5, 24
         else:
             weapons = [
@@ -57,19 +54,16 @@ def create_units():
                 {"name": "SHOULDER", "short": "SHO", "power": 24, "range": 3, "style": "shot"},
             ]
             signature = {
-                "SG": (("HORN BEAM", "HOR", 32, 4, "beam"),
-                       ("TITAN HIT", "TIT", 40, 2, "blade")),
-                "SM": (("CROSS RAY", "CRS", 32, 4, "beam"),
-                       ("CROSS RAM", "RAM", 40, 2, "blade")),
-                "ST": (("TRIAD SHOT", "TRI", 32, 4, "beam"),
-                       ("SPIRAL HIT", "SPI", 40, 2, "blade")),
+                "SG": ("FLARE", 40, 2, "beam"),
+                "SM": ("SLASH", 40, 2, "blade"),
+                "ST": ("RUSH", 41, 2, "fist"),
             }[unit_id]
-            for name, short, power, weapon_range, style in signature:
-                weapons.append({"name": name, "short": short, "power": power,
-                                "range": weapon_range,
-                                "style": style,
-                                "finisher": True})
             en, armor, mobility = 40, 8, 15
+        # Provisional finisher tuning; keep the previous slot's power/range.
+        name, power, reach, style = signature
+        weapons.append({"name": name, "short": name[:4], "power": power,
+                        "range": reach, "style": style, "finisher": True,
+                        "effect": name})
         allies.append({"id": unit_id, "team": "ally", "kind": kind,
                        "x": x, "y": y, "hp": 50, "max_hp": 50,
                        "en": en, "max_en": en, "armor": armor,
@@ -115,12 +109,12 @@ def unit_at(units, x, y):
     return None
 
 
-def tile_is_open(x, y, units, moving_unit=None):
+def tile_is_open(x, y, units, moving_unit=None, terrain=MAP_TERRAIN):
     if x < 0 or y < 0 or x >= MAP_WIDTH or y >= MAP_HEIGHT:
         return False
     if (x, y) == BASE_TILE:
         return False
-    if MAP_TERRAIN[y][x] == "#":
+    if terrain[y][x] == "#":
         return False
     for unit in units:
         if (unit is not moving_unit and unit["hp"] > 0
@@ -129,7 +123,7 @@ def tile_is_open(x, y, units, moving_unit=None):
     return True
 
 
-def reachable_tiles(unit, units):
+def reachable_tiles(unit, units, terrain=MAP_TERRAIN):
     """Breadth-first movement range, respecting terrain and occupied tiles."""
     reached = {(unit["x"], unit["y"]): 0}
     queue = [(unit["x"], unit["y"])]
@@ -142,7 +136,7 @@ def reachable_tiles(unit, units):
             continue
         for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
             point = (nx, ny)
-            if point not in reached and tile_is_open(nx, ny, units, unit):
+            if point not in reached and tile_is_open(nx, ny, units, unit, terrain):
                 reached[point] = distance + 1
                 queue.append(point)
     return reached

@@ -92,7 +92,7 @@ class SRPGMenuTests(unittest.TestCase):
         game.state = game.STATE_COMMAND
         self.press("A", game.handle_command_input)
         self.assertEqual(game.state, game.STATE_WEAPONS)
-        for _ in range(4):
+        for _ in range(len(game.selected_unit["weapons"]) - 1):
             self.press("D", game.handle_weapon_input)
         self.press("A", game.handle_weapon_input)
         finisher_name = game.selected_unit["weapons"][-1]["name"]
@@ -128,6 +128,60 @@ class SRPGMenuTests(unittest.TestCase):
         for _ in range(10):
             game.update_attack()
         self.assertEqual(game.attack_phase, 1)
+
+    def test_finishers_draw_six_distinct_bounded_effects(self):
+        class Marks:
+            def __init__(self):
+                self.calls = []
+
+            def __getattr__(self, name):
+                return lambda *args: self.calls.append((name, args))
+
+        for frame in (0, 4, 7):
+            effects = set()
+            for name in ("BIT", "SALVO", "CANNON", "RUSH", "SLASH", "FLARE"):
+                display = Marks()
+                self.assertTrue(game.draw_finisher_fx(display, name, frame, 5 + frame * 3))
+                for kind, args in display.calls:
+                    x, y = args[:2]
+                    self.assertTrue(0 <= x < 72 and 0 <= y < 32)
+                    if kind == "drawLine":
+                        self.assertTrue(0 <= args[2] < 72 and 0 <= args[3] < 32)
+                    elif kind in ("drawRectangle", "drawFilledRectangle"):
+                        self.assertLessEqual(x + args[2], 72)
+                        self.assertLessEqual(y + args[3], 32)
+                effects.add(tuple(display.calls))
+            self.assertEqual(len(effects), 6)
+        display = Marks()
+        self.assertFalse(game.draw_finisher_fx(display, None, 0, 5))
+        self.assertEqual(display.calls, [])
+
+    def test_cutin_prefers_optional_unit_art_and_preserves_fallbacks(self):
+        packed = bytearray(360)
+        frames = []
+        fake_display.blit = lambda frame, *_args: frames.append(frame)
+        saved_real = getattr(game.assets, "REAL_FINISHER_CUTINS", None)
+        saved_super = getattr(game.assets, "SUPER_FINISHER_CUTINS", None)
+        game.assets.REAL_FINISHER_CUTINS = {"RV": packed}
+        game.assets.SUPER_FINISHER_CUTINS = {}
+        try:
+            roster = {unit["id"]: unit for unit in create_units()}
+            for unit_id in ("RV", "RZ", "SG", "SH"):
+                game.draw_cut_in(roster[unit_id])
+            for actual, expected in zip(frames, (packed, game.REAL_CUTIN,
+                                                 game.SUPER_CUTIN, game.SHIP_CUTIN)):
+                self.assertIs(actual, expected)
+            self.assertEqual(len(frames), 4)
+        finally:
+            del fake_display.blit
+            if saved_real is None:
+                del game.assets.REAL_FINISHER_CUTINS
+            else:
+                game.assets.REAL_FINISHER_CUTINS = saved_real
+            if saved_super is None:
+                del game.assets.SUPER_FINISHER_CUTINS
+            else:
+                game.assets.SUPER_FINISHER_CUTINS = saved_super
 
     def test_melee_lunges_and_ranged_fire_recoils(self):
         game.selected_unit = create_units()[0]

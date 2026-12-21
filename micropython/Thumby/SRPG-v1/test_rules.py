@@ -27,29 +27,28 @@ class SRPGRulesTests(unittest.TestCase):
         positions = {(unit["x"], unit["y"]) for unit in self.units}
         self.assertEqual(len(positions), len(self.units))
 
-    def test_real_and_super_loadouts_stay_within_five_weapons(self):
+    def test_real_and_super_loadouts_keep_basics_and_exactly_one_finisher(self):
         allies = alive_units(self.units, "ally")
         real_units = [unit for unit in allies if unit["kind"] == "REAL"]
         super_units = [unit for unit in allies if unit["kind"] == "SUPER"]
-        for unit in real_units:
-            self.assertEqual([weapon["short"] for weapon in unit["weapons"][:3]],
-                             ["VUL", "SAB", "BEAM"])
-            self.assertEqual(len(unit["weapons"]), 4)
-            self.assertTrue(unit["weapons"][-1].get("finisher"))
-        for unit in super_units:
-            self.assertEqual(len(unit["weapons"]), 5)
-            self.assertEqual(sum(weapon.get("finisher", False)
-                                 for weapon in unit["weapons"]), 2)
-            self.assertEqual(unit["weapons"][0]["style"], "fist")
-            self.assertTrue(all(weapon["style"] not in ("blade", "fist")
-                                for weapon in unit["weapons"][1:4]))
-            self.assertEqual(unit["weapons"][-1]["style"], "blade")
-        self.assertEqual({"SG", "SM", "ST"},
-                         {unit["id"] for unit in super_units})
-        self.assertEqual({unit["weapons"][-2]["name"] for unit in super_units},
-                         {"HORN BEAM", "CROSS RAY", "TRIAD SHOT"})
-        self.assertEqual({unit["weapons"][-1]["name"] for unit in super_units},
-                         {"TITAN HIT", "CROSS RAM", "SPIRAL HIT"})
+        basics = {
+            "REAL": [("VULCAN", "VUL", 14, 2, "shot"),
+                     ("SABER", "SAB", 21, 1, "blade"),
+                     ("BEAM GUN", "BEAM", 24, 3, "beam")],
+            "SUPER": [("PUNCH", "PCH", 20, 1, "fist"),
+                      ("ARM BLAST", "ARM", 22, 2, "beam"),
+                      ("SHOULDER", "SHO", 24, 3, "shot")],
+        }
+        finishers = {"RV": "BIT", "RZ": "SALVO", "RF": "CANNON",
+                     "ST": "RUSH", "SM": "SLASH", "SG": "FLARE"}
+        for unit in real_units + super_units:
+            weapons = unit["weapons"]
+            self.assertEqual(len(weapons), 4)
+            self.assertEqual([tuple(w[k] for k in ("name", "short", "power", "range", "style"))
+                              for w in weapons[:3]], basics[unit["kind"]])
+            self.assertEqual([w["name"] for w in weapons if w.get("finisher")],
+                             [finishers[unit["id"]]])
+            self.assertEqual(weapons[-1]["effect"], finishers[unit["id"]])
         self.assertEqual((real_units[0]["en"], real_units[0]["armor"],
                           real_units[0]["mobility"], real_units[0]["move"]),
                          (30, 5, 24, 3))

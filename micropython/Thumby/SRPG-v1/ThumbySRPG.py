@@ -2,14 +2,20 @@
 
 import gc
 import thumby
+import assets
+
+from enemy_ai import ARTILLERY, SCOUT, plan_special_enemy
+from finisher_fx import draw_finisher_fx
 
 from assets import (ENEMY_BATTLE, ENEMY_ICON, REAL_BATTLE, REAL_CUTIN,
                     REAL_ICON, SHIP_BATTLE, SHIP_CUTIN, SHIP_ICON,
                     SUPER_BATTLE, SUPER_CUTIN, SUPER_ICON, CUSTOM_BATTLE)
 from assets import draw_bitmap
-from rules import (BASE_MAX_HP, BASE_TILE, MAP_HEIGHT, MAP_TERRAIN,
+from campaign import (HP_CAP, HP_STEP, ROUTES, STAGE_COUNT, stage_terrain,
+                      stage_title, stage_units, upgrade_hp)
+from rules import (BASE_MAX_HP, BASE_TILE, MAP_HEIGHT,
                    MAP_WIDTH, alive_units,
-                   create_units, in_range, mission_result, reachable_tiles,
+                   in_range, mission_result, reachable_tiles,
                    resolve_attack, resolve_base_attack, reset_turn, unit_at)
 
 SCREEN_W = 72
@@ -28,12 +34,18 @@ STATE_VICTORY = 6
 STATE_DEFEAT = 7
 STATE_WEAPONS = 8
 STATE_STATUS = 9
+STATE_INTERMISSION = 10
 
 COMMANDS = ("MOVE", "ATTACK", "STATUS", "END")
 COMMAND_LABELS = ("MOVE", "ATK", "STAT", "END")
 
-units = create_units()
 mission_index = 0
+route_index = 0
+hp_levels = {}
+deployed_hp_levels = {}
+terrain = stage_terrain(0, ROUTES[0])
+units = stage_units(0, hp_levels, ROUTES[0])
+intermission_index = 0
 cursor_x = 1
 cursor_y = 2
 camera_x = 0
@@ -125,7 +137,7 @@ def draw_map():
     display = thumby.display
     display.fill(0)
     update_camera()
-    movement_tiles = (reachable_tiles(selected_unit, units)
+    movement_tiles = (reachable_tiles(selected_unit, units, terrain)
                       if selected_unit is not None and state == STATE_MOVE else ())
     # Keep the map full-screen while idle; details appear only after selection.
     for vy in range(VIEW_TILES_H):
@@ -134,9 +146,9 @@ def draw_map():
             wy = camera_y + vy
             x = vx * TILE
             y = vy * TILE
-            terrain = MAP_TERRAIN[wy][wx]
+            tile = terrain[wy][wx]
             display.drawRectangle(x, y, TILE, TILE, 1)
-            if terrain == "#":
+            if tile == "#":
                 display.drawFilledRectangle(x + 1, y + 1, TILE - 2, TILE - 2, 1)
                 display.setPixel(x + 3, y + 3, 0)
                 display.setPixel(x + 5, y + 5, 0)
@@ -166,7 +178,12 @@ def draw_map():
                     icon = REAL_ICON if unit["kind"] == "REAL" else SUPER_ICON
                 draw_bitmap(display, x, y, icon)
                 if unit["team"] == "enemy":
+                    role = unit.get("role")
                     display.setPixel(x + 6, y + 1, 1)
+                    if role == SCOUT:
+                        display.setPixel(x + 5, y + 1, 1)
+                    elif role == ARTILLERY:
+                        display.setPixel(x + 6, y + 2, 1)
             if selected_unit is unit and unit is not None:
                 display.drawRectangle(x, y, TILE, TILE, 1)
     cx = (cursor_x - camera_x) * TILE
@@ -211,9 +228,10 @@ def draw_title():
     display = thumby.display
     draw_hangar_background()
     display.drawRectangle(3, 4, 66, 31, 1)
-    draw_text("SRPG-V1", 16, 9)
-    draw_text("MONO TACTICS", 8, 18)
-    draw_text("A:START", 20, 29)
+    display.drawFilledRectangle(6, 7, 60, 27, 0)
+    draw_text("SRPG ROUTE", 6, 9)
+    draw_text(">REAL SUPER" if route_index == 0 else " REAL>SUPER", 3, 18)
+    draw_text("L/R A:GO", 12, 27)
 
 
 def draw_battle_units(attacker, defender, impact=False):
@@ -262,7 +280,10 @@ def draw_battle_units(attacker, defender, impact=False):
         display.drawLine(0, 22, 5, 22, 0)
 
     shot_x = min(52, 23 + attack_timer * 4)
-    if melee:
+    if attack_phase == 2 and attack_weapon is not None and draw_finisher_fx(
+            display, attack_weapon.get("effect"), attack_timer, attacker_x):
+        pass  # Custom marks replace only the generic attack effect.
+    elif melee:
         if attack_phase == 2 and attack_timer >= 5:
             if attack_weapon["style"] == "fist":
                 display.drawLine(attacker_x + 11, 16, attacker_x + 18, 16, 0)
@@ -390,6 +411,10 @@ def draw_cut_in(attacker):
         frame = REAL_CUTIN
     else:
         frame = SUPER_CUTIN
+    if attacker["kind"] in ("REAL", "SUPER"):
+        table = getattr(assets, attacker["kind"] + "_FINISHER_CUTINS", None)
+        if table is not None:
+            frame = table.get(attacker["id"], frame)
     name = attack_name(attacker)
     # Full-screen artwork is prepacked into the Thumby VLSB bitmap format.
     display.blit(frame, 0, 0, 72, 40, -1, 0, 0)
@@ -481,9 +506,17 @@ def enemies_turn():
         allies = alive_units(units, "ally")
         if not allies:
             break
+        if enemy.get("role") in (SCOUT, ARTILLERY):
+            destination, target = plan_special_enemy(enemy, allies, units, terrain)
+            enemy["x"], enemy["y"] = destination
+            if target is not None:
+                resolve_attack(enemy, target)
+                if target["kind"] == "SHIP":
+                    base_hp = target["hp"]
+            continue
         nearest = min(allies, key=lambda ally: abs(ally["x"] - enemy["x"]) + abs(ally["y"] - enemy["y"]))
         if not in_range(enemy, nearest):
-            reached = reachable_tiles(enemy, units)
+            reached = reachable_tiles(enemy, units, terrain)
             destinations = [point for point in reached
                             if point != (enemy["x"], enemy["y"])
                             and point != BASE_TILE]
@@ -572,7 +605,7 @@ def handle_move_input():
         state = STATE_COMMAND
         return
     if thumby.buttonA.justPressed():
-        reached = reachable_tiles(selected_unit, units)
+        reached = reachable_tiles(selected_unit, units, terrain)
         if (cursor_x, cursor_y) in reached and (cursor_x, cursor_y) != (selected_unit["x"], selected_unit["y"]):
             selected_unit["x"], selected_unit["y"] = cursor_x, cursor_y
             selected_unit["moved"] = True
@@ -610,12 +643,65 @@ def handle_target_input():
         start_attack(selected_weapon)
 
 
+def start_mission(index):
+    global mission_index, units, terrain, cursor_x, cursor_y, camera_x, camera_y
+    global selected_unit, menu_index, attack_target, attack_is_special
+    global selected_weapon, attack_weapon, weapon_index, attack_damage
+    global attack_timer, attack_phase, message, base_hp, state
+    mission_index = index
+    route = ROUTES[route_index]
+    terrain = stage_terrain(index, route)
+    units = stage_units(index, hp_levels, route)
+    deployed_hp_levels.clear()
+    deployed_hp_levels.update(hp_levels)
+    base_hp = next(unit["hp"] for unit in units if unit["kind"] == "SHIP")
+    cursor_x, cursor_y = units[0]["x"], units[0]["y"]
+    camera_x = camera_y = menu_index = weapon_index = 0
+    selected_unit = attack_target = selected_weapon = attack_weapon = None
+    attack_phase = attack_timer = attack_damage = 0
+    attack_is_special = False
+    message = "SELECT UNIT"
+    state = STATE_MAP
+
+
+def handle_intermission_input():
+    global intermission_index
+    allies = [unit for unit in units if unit["team"] == "ally"]
+    if thumby.buttonU.justPressed():
+        intermission_index = (intermission_index - 1) % len(allies)
+    elif thumby.buttonD.justPressed():
+        intermission_index = (intermission_index + 1) % len(allies)
+    elif thumby.buttonA.justPressed():
+        upgrade_hp(hp_levels, allies[intermission_index])
+    elif thumby.buttonB.justPressed():
+        start_mission(mission_index + 1)
+
+
+def draw_intermission():
+    thumby.display.fill(0)
+    allies = [unit for unit in units if unit["team"] == "ally"]
+    unit = allies[intermission_index]
+    level = hp_levels.get(unit["id"], 0)
+    # This unit already includes its deployed upgrade; show only the new delta.
+    next_hp = unit["max_hp"] + (level - deployed_hp_levels.get(unit["id"], 0)) * HP_STEP
+    draw_text("INTERMISSION", 0, 0)
+    draw_text("< " + unit["id"] + " >  U/D", 1, 10)
+    draw_text("H" + str(next_hp)
+              + " L" + str(level) + "/10", 1, 20)
+    draw_text(("A:MAX" if level == HP_CAP else "A:+HP")
+              + " B:" + str(mission_index + 2), 1, 32)
+
+
 def update():
-    global state, mission_index, cursor_x, cursor_y, base_hp
+    global state, intermission_index, route_index
     global attack_phase, attack_timer, attack_damage
     if state == STATE_TITLE:
-        if thumby.buttonA.justPressed():
-            state = STATE_MAP
+        if thumby.buttonL.justPressed():
+            route_index = 0
+        elif thumby.buttonR.justPressed():
+            route_index = 1
+        elif thumby.buttonA.justPressed():
+            start_mission(0)
     elif state == STATE_MAP:
         handle_map_input()
     elif state == STATE_COMMAND:
@@ -644,16 +730,16 @@ def update():
         else:
             update_attack()
     elif state == STATE_VICTORY and thumby.buttonA.justPressed():
-        # Current draft replays the first mission; campaign progression is a later task.
-        units[:] = create_units()
-        cursor_x, cursor_y = 1, 2
-        base_hp = BASE_MAX_HP
-        state = STATE_MAP
+        if mission_index + 1 < STAGE_COUNT:
+            intermission_index = 0
+            state = STATE_INTERMISSION
+        else:
+            hp_levels.clear()
+            state = STATE_TITLE
+    elif state == STATE_INTERMISSION:
+        handle_intermission_input()
     elif state == STATE_DEFEAT and thumby.buttonA.justPressed():
-        units[:] = create_units()
-        cursor_x, cursor_y = 1, 2
-        base_hp = BASE_MAX_HP
-        state = STATE_MAP
+        start_mission(mission_index)
 
 
 def render():
@@ -663,8 +749,17 @@ def render():
         draw_attack()
     elif state == STATE_VICTORY:
         thumby.display.fill(0)
-        draw_text("MISSION CLEAR", 2, 8)
-        draw_text("A:REPLAY", 11, 22)
+        if mission_index + 1 == STAGE_COUNT:
+            draw_text("ROUTE CLEAR", 3, 6)
+            draw_text(ROUTES[route_index] + " " + str(STAGE_COUNT) + "/" + str(STAGE_COUNT), 6, 17)
+            draw_text("A:RESTART", 6, 30)
+        else:
+            draw_text("MAP " + str(mission_index + 1) + " CLEAR", 2, 6)
+            draw_text(stage_title(mission_index + 1, ROUTES[route_index]),
+                      3, 17)
+            draw_text("A:UPGRADES", 6, 30)
+    elif state == STATE_INTERMISSION:
+        draw_intermission()
     elif state == STATE_DEFEAT:
         thumby.display.fill(0)
         draw_text("MISSION FAILED", 1, 8)

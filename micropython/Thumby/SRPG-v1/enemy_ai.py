@@ -1,0 +1,49 @@
+"""Enemy roles for the tactical prototype, independent of display and input."""
+from rules import reachable_tiles
+
+SCOUT = "scout"
+ARTILLERY = "artillery"
+
+
+def place_roles(enemies, stage_index):
+    # Teach one new enemy at a time; the frontmost spawn is usually first.
+    scout = enemies[0]
+    scout.update(role=SCOUT, hp=36, max_hp=36, move=4, range=1, attack=16)
+    if stage_index >= 1:
+        artillery = enemies[-1]
+        artillery.update(role=ARTILLERY, hp=42, max_hp=42, move=1,
+                         range=4, attack=18)
+
+
+def distance_to(tile, unit):
+    return abs(tile[0] - unit["x"]) + abs(tile[1] - unit["y"])
+
+
+def plan_special_enemy(enemy, allies, units, terrain):
+    """Return a reachable destination and an in-range target (if any)."""
+    origin = (enemy["x"], enemy["y"])
+    reached = reachable_tiles(enemy, units, terrain)
+    reach = enemy["range"]
+    if enemy["role"] == SCOUT:
+        # Prefer pursuing mobile units; use the ship if none are left.
+        pursuit = [u for u in allies if u["kind"] != "SHIP"] or allies
+
+        def scout_score(tile):
+            distance = min(distance_to(tile, unit) for unit in pursuit)
+            return distance, reached[tile]
+
+        destination = min(reached, key=scout_score)
+        targets = [u for u in pursuit if distance_to(destination, u) <= reach]
+    else:
+        def artillery_score(tile):
+            distance = min(distance_to(tile, unit) for unit in allies)
+            can_fire = distance <= reach
+            # A firing position wins. Among those positions, favor more space.
+            return not can_fire, -distance if can_fire else distance, reached[tile]
+
+        destination = min(reached, key=artillery_score)
+        targets = []
+    if not targets:
+        targets = [u for u in allies if distance_to(destination, u) <= reach]
+    target = min(targets, key=lambda u: distance_to(destination, u)) if targets else None
+    return destination, target

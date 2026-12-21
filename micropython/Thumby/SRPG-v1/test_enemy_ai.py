@@ -1,0 +1,93 @@
+import unittest
+
+from campaign import ROUTES, STAGE_COUNT, stage_units
+from enemy_ai import ARTILLERY, SCOUT, distance_to, place_roles, plan_special_enemy
+from rules import MAP_HEIGHT, MAP_WIDTH, create_units, reachable_tiles
+from test_ui import game
+
+
+FLOOR = ("." * MAP_WIDTH,) * MAP_HEIGHT
+
+
+class EnemyRoleTests(unittest.TestCase):
+    def setUp(self):
+        self.ally, self.ship, self.scout, self.artillery = self.scenario()
+
+    @staticmethod
+    def scenario():
+        units = create_units()
+        ally, ship, scout, artillery = units[0], units[6], units[7], units[8]
+        ally["x"], ally["y"] = 4, 2
+        place_roles((scout, artillery), 1)
+        return ally, ship, scout, artillery
+
+    def plan(self, enemy, allies=None, terrain=FLOOR, others=()):
+        if allies is None:
+            allies = [self.ally, self.ship]
+        return plan_special_enemy(enemy, allies, allies + [enemy, *others], terrain)
+
+    def test_same_start_produces_different_behaviors(self):
+        for enemy in (self.scout, self.artillery):
+            enemy["x"], enemy["y"] = 7, 2
+        close, target = self.plan(self.scout)
+        distant, other_target = self.plan(self.artillery)
+        self.assertIs(target, self.ally)
+        self.assertIs(other_target, self.ally)
+        self.assertEqual(distance_to(close, self.ally), 1)
+        self.assertEqual(distance_to(distant, self.ally), 4)
+
+    def test_artillery_approaches_if_it_cannot_fire(self):
+        self.artillery["x"], self.artillery["y"] = 10, 2
+        destination, target = self.plan(self.artillery)
+        self.assertEqual(destination, (9, 2))
+        self.assertIsNone(target)
+
+    def test_artillery_keeps_shot_instead_of_retreating_out_of_range(self):
+        self.artillery["x"], self.artillery["y"] = 8, 2
+        destination, target = self.plan(self.artillery)
+        self.assertEqual(destination, (8, 2))
+        self.assertIs(target, self.ally)
+
+    def test_scout_uses_legal_path_around_wall_and_occupied_tile(self):
+        self.scout["x"], self.scout["y"] = 8, 2
+        self.artillery["x"], self.artillery["y"] = 7, 2
+        terrain = list(FLOOR)
+        terrain[1] = terrain[1][:8] + "#" + terrain[1][9:]
+        destination, target = self.plan(self.scout, terrain=terrain,
+                                        others=(self.artillery,))
+        self.assertIn(destination, reachable_tiles(
+            self.scout, [self.scout, self.ally, self.ship, self.artillery],
+            terrain))
+        self.assertNotEqual(destination, (7, 2))
+        self.assertEqual(distance_to(destination, self.ally), 2)
+        self.assertIsNone(target)
+
+    def test_scout_prefers_mech_but_can_attack_the_ship(self):
+        self.ally["x"], self.ally["y"] = 3, 0
+        self.scout["x"], self.scout["y"] = 1, 0
+        _, target = self.plan(self.scout)
+        self.assertIs(target, self.ally)
+        _, fallback = self.plan(self.scout, [self.ship])
+        self.assertIs(fallback, self.ship)
+
+    def test_enemy_turn_applies_artillery_damage_to_ship_and_base(self):
+        _, ship, _, artillery = self.scenario()
+        artillery["x"], artillery["y"] = 4, 0
+        game.units, game.terrain, game.base_hp = [ship, artillery], FLOOR, 100
+        try:
+            game.enemies_turn()
+            self.assertEqual((ship["hp"], game.base_hp), (92, 92))
+            self.assertFalse(artillery["acted"])
+        finally:
+            game.route_index = 0
+            game.start_mission(0)
+
+    def test_roles_appear_in_both_routes_without_replacing_grunts(self):
+        for route in ROUTES:
+            for stage in range(STAGE_COUNT):
+                with self.subTest(route=route, stage=stage):
+                    roles = [u.get("role") for u in stage_units(stage, {}, route)
+                             if u["team"] == "enemy"]
+                    self.assertEqual(roles.count(SCOUT), 1)
+                    self.assertEqual(roles.count(ARTILLERY), int(stage >= 1))
+                    self.assertIn(None, roles)

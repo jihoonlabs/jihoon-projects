@@ -1,0 +1,101 @@
+"""Stage layouts and route rules for the campaign prototype."""
+from enemy_ai import place_roles
+from rules import MAP_HEIGHT, MAP_TERRAIN, MAP_WIDTH, create_units
+
+HP_CAP = 10
+HP_STEP = 5
+ROUTES = ("REAL", "SUPER")
+
+# Each entry keeps a short briefing label, wall tiles, and enemy spawn tiles
+# together. None preserves the original opening map.
+OPENINGS = {
+    "REAL": (
+        ("OUTPOST", None, ((7, 1), (9, 3), (11, 5), (12, 6))),
+        ("CROSSFIRE", ((5, 1), (5, 2), (5, 4), (8, 2), (8, 3),
+                       (6, 6), (7, 6), (10, 7), (10, 8)),
+         ((8, 1), (9, 3), (10, 4), (10, 6), (12, 7))),
+        ("LONG ROAD", ((4, 3), (4, 4), (4, 5), (8, 1), (8, 2),
+                       (8, 7), (8, 8), (11, 5)),
+         ((7, 2), (7, 6), (9, 4), (10, 2), (11, 6), (12, 4))),
+    ),
+    "SUPER": (
+        ("AMBUSH", ((6, 1), (7, 1), (4, 3), (4, 4), (9, 4), (9, 5),
+                    (5, 6), (6, 6), (3, 8)),
+         ((5, 3), (7, 4), (8, 5), (9, 7))),
+        ("IRON ALLEY", ((4, 2), (5, 2), (5, 3), (5, 5), (5, 6),
+                        (8, 3), (8, 6), (10, 7)),
+         ((6, 4), (7, 2), (7, 6), (9, 4), (10, 5))),
+        ("RING ROAD", ((5, 3), (6, 3), (7, 3), (5, 4), (7, 4),
+                       (5, 5), (6, 5), (7, 5), (10, 6), (10, 7)),
+         ((6, 2), (6, 6), (8, 3), (8, 5), (10, 4), (11, 4))),
+    ),
+}
+
+SHARED_STAGES = (
+    ("LINKUP", ((4, 2), (5, 2), (5, 3), (5, 5), (6, 5), (8, 5),
+                (9, 5), (10, 5)),
+     ((7, 1), (8, 3), (9, 4), (9, 7), (11, 2), (11, 6))),
+    ("TWIN PASS", ((5, 1), (5, 3), (5, 4), (5, 5), (5, 7), (5, 8),
+                   (8, 1), (8, 4), (8, 7), (9, 4)),
+     ((7, 2), (7, 6), (9, 2), (9, 6), (11, 2), (11, 6), (12, 4))),
+    ("RELAY", ((4, 1), (4, 2), (6, 4), (7, 4), (8, 4), (6, 5),
+               (8, 5), (6, 6), (7, 6), (8, 6), (10, 8)),
+     ((6, 2), (7, 3), (7, 7), (9, 4), (9, 6), (11, 3), (11, 7))),
+    ("BLOCKADE", ((4, 3), (5, 3), (6, 3), (8, 3), (8, 4), (8, 5),
+                  (8, 6), (10, 6), (11, 6)),
+     ((6, 2), (6, 5), (7, 7), (9, 2), (9, 5), (10, 7), (12, 3), (12, 5))),
+    ("DAWN", ((5, 2), (6, 2), (7, 2), (5, 7), (6, 7), (7, 7),
+              (9, 4), (9, 5), (11, 3), (11, 6)),
+     ((6, 3), (6, 6), (8, 3), (8, 6), (10, 2), (10, 7), (12, 4), (13, 5))),
+)
+OPENING_COUNT = len(OPENINGS["REAL"])
+STAGE_COUNT = OPENING_COUNT + len(SHARED_STAGES)
+
+
+def upgrade_hp(levels, unit):
+    """Invest one level on this ally only. Return false at level 10."""
+    if unit["team"] != "ally":
+        return False
+    unit_id = unit["id"]
+    level = levels.get(unit_id, 0)
+    if level >= HP_CAP:
+        return False
+    levels[unit_id] = level + 1
+    return True
+
+
+def stage_layout(index, route):
+    if not 0 <= index < STAGE_COUNT:
+        raise IndexError("invalid stage index")
+    if index < OPENING_COUNT:
+        return OPENINGS[route][index]
+    return SHARED_STAGES[index - OPENING_COUNT]
+
+
+def stage_title(index, route):
+    return stage_layout(index, route)[0]
+
+
+def stage_terrain(index, route):
+    walls = stage_layout(index, route)[1]
+    if walls is None:
+        return MAP_TERRAIN
+    rows = [["."] * MAP_WIDTH for _ in range(MAP_HEIGHT)]
+    for x, y in walls:
+        rows[y][x] = "#"
+    return tuple("".join(row) for row in rows)
+
+
+def stage_units(index, levels, route="REAL"):
+    positions = stage_layout(index, route)[2]
+    roster = create_units()
+    allies = [u for u in roster if u["team"] == "ally"
+              and (index >= OPENING_COUNT or u["kind"] in (route, "SHIP"))]
+    enemies = [u for u in roster if u["team"] == "enemy"][:len(positions)]
+    for unit, point in zip(enemies, positions):
+        unit["x"], unit["y"] = point
+    place_roles(enemies, index)
+    for unit in allies:
+        unit["max_hp"] += levels.get(unit["id"], 0) * HP_STEP
+        unit["hp"] = unit["max_hp"]
+    return allies + enemies
