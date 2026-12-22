@@ -24,7 +24,8 @@ class SizeBalanceTests(unittest.TestCase):
         enemy = next(u for u in roster if u["id"] == "E2")
         self.assertGreater(super_["armor"], real["armor"])
         self.assertLess(hit_percent(enemy, real), hit_percent(enemy, super_))
-        self.assertGreater(real["weapons"][2]["range"], super_["weapons"][2]["range"])
+        long_range = next(u for u in roster if u["id"] == "RF")
+        self.assertGreater(long_range["weapons"][2]["range"], super_["weapons"][2]["range"])
         self.assertGreater(super_["weapons"][0]["power"], real["weapons"][1]["power"])
 
     def test_kite_sniper_hits_large_artillery_for_less_than_light_scout(self):

@@ -322,10 +322,10 @@ def draw_battle_units(attacker, defender, impact=False):
     elif attack_phase == 3 and landed and attack_timer < 5:
         defender_x += 2
         defender_pose = "recoil"
-    if attack_phase == 2 and attacker["id"] == "RK":
+    if attack_phase == 2 and attacker["id"] in ("RK", "RZ") and effect in KITE_ACTION_TICKS:
         dx, dy = kite_action_offset(effect, attack_timer)
         attacker_x, attacker_y = 5 + dx, 7 + dy
-    elif attack_phase == 3 and attacker["id"] == "RK" and melee:
+    elif attack_phase == 3 and attacker["id"] in ("RK", "RZ") and melee:
         attacker_x = 5 + max(0, 30 - attack_timer * 5)
     defender_y = 7
     if attack_phase == 3 and not landed and attack_timer < 5:
@@ -417,9 +417,10 @@ def draw_combat_mech(display, unit, x, y, facing=1, pose="idle", weapon=None):
 
     forward_hand = (15, 7 if pose == "strike" else 9) if pose in ("strike", "recover") else (12, 7)
     custom_rows = CUSTOM_BATTLE.get(unit["id"])
-    if custom_rows and unit["id"] == "RK":
+    if custom_rows and unit["id"] in ("RK", "RZ"):
         effect = weapon.get("effect") if weapon is not None else None
-        layer = assets.KITE_WEAPON_LAYERS.get(effect, assets.KITE_WEAPON_LAYERS["BURST"])
+        layers = assets.KITE_WEAPON_LAYERS if unit["id"] == "RK" else assets.RZ_WEAPON_LAYERS
+        layer = layers.get(effect, layers["BURST"])
         draw_custom_mech(display, x, y, custom_rows, facing)
         draw_custom_mech(display, x, y, layer, facing)
         return

@@ -50,6 +50,10 @@ class SRPGRulesTests(unittest.TestCase):
                 expected = [("DAGGER", "DAG", 175, 1, "blade"),
                             ("BURST", "SMG", 155, 2, "shot"),
                             ("AIM PISTOL", "PST", 145, 3, "shot")]
+            elif unit["id"] == "RZ":
+                expected = [("DAGGER", "DAG", 200, 1, "blade"),
+                            ("BURST", "SMG", 185, 2, "shot"),
+                            ("AIM PISTOL", "PST", 175, 3, "shot")]
             self.assertEqual([tuple(w[k] for k in ("name", "short", "power", "range", "style"))
                               for w in weapons[:3]], expected)
             self.assertEqual([w["name"] for w in weapons if w.get("finisher")],
@@ -135,7 +139,7 @@ class SpriteAssetTests(unittest.TestCase):
                          (360, 360, 360))
 
     def test_first_unit_specific_pixel_drafts_fit_the_16_by_16_canvas(self):
-        self.assertEqual(set(CUSTOM_BATTLE), {"RV", "SG", "SM", "ST", "RK"})
+        self.assertEqual(set(CUSTOM_BATTLE), {"RV", "SG", "SM", "ST", "RK", "RZ"})
         self.assertEqual(len({CUSTOM_BATTLE[key] for key in ("SG", "SM", "ST")}), 3)
         for sprite in CUSTOM_BATTLE.values():
             self.assertEqual(len(sprite), 16)

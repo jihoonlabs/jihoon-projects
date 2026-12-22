@@ -31,6 +31,19 @@ MISSIONS = (
 )
 
 
+def infantry_weapons(powers):
+    """Shared infantry trio; every deployment receives fresh ammo records."""
+    dagger, burst, pistol = powers
+    return [
+        {"name": "DAGGER", "short": "DAG", "power": dagger, "range": 1,
+         "style": "blade", "effect": "DAGGER", "ground_only": True},
+        {"name": "BURST", "short": "SMG", "power": burst, "range": 2,
+         "style": "shot", "effect": "BURST", "ammo": 8},
+        {"name": "AIM PISTOL", "short": "PST", "power": pistol, "range": 3,
+         "style": "shot", "effect": "PISTOL", "hit_bonus": 10, "ammo": 6},
+    ]
+
+
 def create_units():
     """Return fresh units, including two compact specialist mechs."""
     allies = []
@@ -77,14 +90,9 @@ def create_units():
             en = 0
             weapons[-1].pop("en_cost")
             weapons[-1]["ammo"] = 2
-            weapons[:3] = [
-                {"name": "DAGGER", "short": "DAG", "power": 175, "range": 1,
-                 "style": "blade", "effect": "DAGGER", "ground_only": True},
-                {"name": "BURST", "short": "SMG", "power": 155, "range": 2,
-                 "style": "shot", "effect": "BURST", "ammo": 8},
-                {"name": "AIM PISTOL", "short": "PST", "power": 145, "range": 3,
-                 "style": "shot", "effect": "PISTOL", "hit_bonus": 10, "ammo": 6},
-            ]
+            weapons[:3] = infantry_weapons((175, 155, 145))
+        elif unit_id == "RZ":
+            weapons[:3] = infantry_weapons((200, 185, 175))
         elif unit_id == "SB":
             hp, move, armor = 600, 2, 110
         allies.append({"id": unit_id, "team": "ally", "kind": kind,
