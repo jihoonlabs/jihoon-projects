@@ -6,7 +6,7 @@ import thumby
 import assets
 
 from enemy_ai import ARTILLERY, SCOUT, plan_special_enemy
-from finisher_fx import draw_finisher_fx
+from finisher_fx import draw_finisher_fx, KITE_ACTION_TICKS, kite_action_offset
 
 from assets import (ENEMY_BATTLE, ENEMY_ICON, REAL_BATTLE, REAL_CUTIN,
                     REAL_ICON, SHIP_BATTLE, SHIP_CUTIN, SHIP_ICON,
@@ -138,10 +138,15 @@ def draw_weapon_menu():
     display = thumby.display
     display.fill(0)
     resource = "AMMO" if selected_unit["max_en"] == 0 else "EN " + str(selected_unit["en"])
-    draw_text(selected_unit["id"] + " " + resource, 1, 0)
     weapons = selected_unit["weapons"]
+    active = weapons[weapon_index]
+    if can_use_weapon(selected_unit, active):
+        header = selected_unit["id"] + " " + resource
+    else:
+        header = "NO AMMO" if active.get("ammo") == 0 else "EN LOW"
+    draw_text(header, 1, 0)
     for index, weapon in enumerate(weapons):
-        y = 6 + index * 5
+        y = 8 + index * 8
         cost = weapon.get("en_cost", 0)
         if "ammo" in weapon:
             line = (weapon["short"][:3] + " " + str(weapon["power"])
@@ -152,15 +157,12 @@ def draw_weapon_menu():
         else:
             line = weapon["short"] + " " + str(weapon["power"]) + " R" + str(weapon["range"])
         if index == weapon_index:
-            display.drawFilledRectangle(0, y - 1, 72, 6, 1)
+            display.drawFilledRectangle(0, y, 72, 8, 1)
             draw_text(line, 2, y, 0)
         else:
             draw_text(line, 2, y, 1)
-    active = weapons[weapon_index]
-    hint = "A:OK B:BACK"
-    if not can_use_weapon(selected_unit, active):
-        hint = "NO AMMO" if active.get("ammo") == 0 else "EN LOW"
-    draw_text(hint, 1, 34)
+    if len(weapons) < 4:
+        draw_text("A:OK B:BACK", 1, 32)
 
 
 def draw_status_screen(unit):
@@ -249,10 +251,6 @@ def draw_map():
         display.drawRectangle(overlay_x, 0, SCREEN_W - overlay_x, SCREEN_H, 1)
         draw_text(selected_unit["id"], overlay_x + 3, 1)
         draw_text(str(selected_unit["hp"]), overlay_x + 14, 1)
-        hp_width = max(0, min(25, selected_unit["hp"] * 25 // selected_unit["max_hp"]))
-        display.drawRectangle(overlay_x + 2, 7, 25, 4, 1)
-        if hp_width:
-            display.drawFilledRectangle(overlay_x + 3, 8, hp_width, 2, 1)
         for index, command in enumerate(COMMANDS):
             y = 9 + index * 7
             label = COMMAND_LABELS[index]
@@ -302,6 +300,7 @@ def draw_battle_units(attacker, defender, impact=False):
     defender_x = 51
     defender_pose = "idle"
     landed = attack_damage > 0
+    effect = attack_weapon.get("effect") if attack_weapon is not None else None
     if melee and attack_phase == 2:
         # Move into range, then strike. The figure advances instead of only
         # drawing a slash across the gap.
@@ -323,11 +322,18 @@ def draw_battle_units(attacker, defender, impact=False):
     elif attack_phase == 3 and landed and attack_timer < 5:
         defender_x += 2
         defender_pose = "recoil"
+    if attack_phase == 2 and attacker["id"] == "RK":
+        dx, dy = kite_action_offset(effect, attack_timer)
+        attacker_x, attacker_y = 5 + dx, 7 + dy
+    elif attack_phase == 3 and attacker["id"] == "RK" and melee:
+        attacker_x = 5 + max(0, 30 - attack_timer * 5)
+    defender_y = 7
     if attack_phase == 3 and not landed and attack_timer < 5:
+        defender_y = 3 if defender["id"] == "RK" else 7
         defender_x += 4
     draw_combat_mech(display, attacker, attacker_x, attacker_y, facing=1,
                      pose=attacker_pose, weapon=attack_weapon)
-    draw_combat_mech(display, defender, defender_x, 7, facing=-1,
+    draw_combat_mech(display, defender, defender_x, defender_y, facing=-1,
                      pose=defender_pose)
 
     # Sparse manga speed lines frame the moving figures.
@@ -367,38 +373,41 @@ def draw_battle_units(attacker, defender, impact=False):
     draw_text(attack_name(attacker), 3, 34, 0)
 
 
-def draw_battle_gauges(display, unit, label_x, bar_x, bar_width, energy_x, weapon=None):
-    """Show an HP bar and a compact numeric EN value for each fighter."""
+def draw_battle_gauges(display, unit, x, weapon=None):
+    """Two 36-pixel panels with non-overlapping ID, HP, bar, and resource."""
     hp = max(0, min(unit["max_hp"], unit["hp"]))
     en = max(0, min(unit.get("max_en", 0), unit.get("en", 0)))
     max_hp = max(1, unit["max_hp"])
-    draw_text("HP", label_x, 4, 0)
-    display.drawRectangle(bar_x, 4, bar_width, 3, 0)
-    display.drawFilledRectangle(bar_x + 1, 5,
-                                hp * (bar_width - 2) // max_hp, 1, 0)
+    draw_text(unit["id"], x, 0, 0)
+    draw_text("HP", x, 8, 0)
+    display.drawRectangle(x + 14, 10, 20, 3, 0)
+    display.drawFilledRectangle(x + 15, 11, hp * 18 // max_hp, 1, 0)
+    draw_text(str(hp), x, 16, 0)
     if weapon is not None and "ammo" in weapon:
         resource = "AM" + str(weapon["ammo"])
     else:
         resource = "EN" + str(en) if unit["max_en"] else "--"
-    draw_text(resource, energy_x, 8, 0)
+    draw_text(resource, x, 24, 0)
 
 
 def draw_combat_status(attacker, defender, result=False):
-    """Show status before combat and updated HP/EN after the attack."""
     display = thumby.display
     display.fill(1)
-    display.drawLine(0, 12, 71, 12, 0)
+    display.drawLine(35, 0, 35, 31, 0)
     display.drawLine(0, 32, 71, 32, 0)
-    draw_text(attacker["id"], 1, 0, 0)
-    draw_text(defender["id"], 60, 0, 0)
-    draw_battle_gauges(display, attacker, 1, 10, 25, 1, attack_weapon)
-    draw_battle_gauges(display, defender, 36, 45, 26, 46)
-    label = attack_name(attacker)
-    if result and attack_weapon is not None:
-        label = attack_weapon["short"]
+    draw_battle_gauges(display, attacker, 1, attack_weapon)
+    draw_battle_gauges(display, defender, 37)
+    label = attack_weapon["short"] if attack_weapon is not None else "ATK"
+    if exchange_leg == 1:
+        label = ("ATK", "GUARD", "EVADE")[reaction_choice]
     draw_text(label, 3, 34, 0)
     if result:
         draw_text("MISS" if attack_damage == 0 else "-" + str(attack_damage), 42, 34, 0)
+    else:
+        chance = hit_percent(attacker, defender, attack_weapon)
+        if exchange_leg == 1 and reaction_choice == 2:
+            chance = max(5, chance - EVADE_PENALTY)
+        draw_text("HIT" + str(chance) + "%", 30, 34, 0)
 
 
 def draw_combat_mech(display, unit, x, y, facing=1, pose="idle", weapon=None):
@@ -594,7 +603,9 @@ def update_attack():
             attack_phase = 2
             attack_timer = 0
     elif attack_phase == 2:
-        if attack_timer >= 8:
+        effect = attack_weapon.get("effect") if attack_weapon is not None else None
+        duration = KITE_ACTION_TICKS.get(effect, 8)
+        if attack_timer >= duration:
             attack_damage = resolve_current_strike()
             attack_phase = 3
             attack_timer = 0
