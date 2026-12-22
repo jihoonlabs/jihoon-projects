@@ -73,6 +73,8 @@ class KiteTacticsTests(unittest.TestCase):
                 if not unit["acted"]:
                     self.select(unit)
                     self.command("END")
+            self.assertEqual(game.state, game.STATE_REACTION)
+            self.press("UABB")  # Evade the incoming attack.
         self.assertEqual((scout["x"], scout["y"]), lure_destination)
         self.assertEqual(kite["hp"], 400)
         self.assertFalse(kite["acted"])

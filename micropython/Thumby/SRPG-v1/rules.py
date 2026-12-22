@@ -196,7 +196,8 @@ def damage_for(attacker, defender, power):
     return max(1, max(0, power - armor) * (100 - 10 * size_gap) // 100)
 
 
-def resolve_attack(attacker, defender, special=False, weapon=None, roll=0):
+def resolve_attack(attacker, defender, special=False, weapon=None, roll=0,
+                   hit_penalty=0, guarding=False, mark_acted=True):
     """Resolve one attack using an injected 0–99 roll."""
     if weapon is not None:
         if not can_use_weapon(attacker, weapon) or not can_target_weapon(weapon, defender):
@@ -206,11 +207,14 @@ def resolve_attack(attacker, defender, special=False, weapon=None, roll=0):
         cost = weapon.get("en_cost", 0)
         if cost:
             attacker["en"] -= cost
-    attacker["acted"] = True
-    if roll >= hit_percent(attacker, defender, weapon):
+    if mark_acted:
+        attacker["acted"] = True
+    if roll >= max(5, hit_percent(attacker, defender, weapon) - hit_penalty):
         return 0
     power = weapon["power"] if weapon is not None else attacker["attack"] + (100 if special else 0)
     damage = damage_for(attacker, defender, power)
+    if guarding:
+        damage = max(1, damage // 2)
     defender["hp"] = max(0, defender["hp"] - damage)
     return damage
 
