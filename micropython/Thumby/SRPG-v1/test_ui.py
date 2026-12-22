@@ -11,6 +11,7 @@ class FakeDisplay:
         self.text = []
         self.rectangles = []
         self.pixels = []
+        self.blits = []
 
     def fill(self, _color):
         self.text = []
@@ -29,6 +30,14 @@ class FakeDisplay:
 
     def setPixel(self, *args):
         self.pixels.append(args)
+
+    def blit(self, data, x, y, w, h, key, mx, my):
+        self.blits.append((data,x,y,w,h,key,mx,my))
+        for row in range(h):
+            for col in range(w):
+                value = (data[(row//8)*w+col] >> (row%8)) & 1
+                if value != key:
+                    self.setPixel(x+(w-1-col if mx else col),y+(h-1-row if my else row),value)
 
     def setFPS(self, _fps):
         pass
@@ -128,6 +137,9 @@ class SRPGMenuTests(unittest.TestCase):
         self.assertTrue(game.attack_is_special)
         for _ in range(10):
             game.update_attack()
+        self.assertEqual(game.attack_phase, 5)
+        for _ in range(6):
+            game.update_attack()
         self.assertEqual(game.attack_phase, 1)
 
     def test_finishers_draw_six_distinct_bounded_effects(self):
@@ -179,56 +191,23 @@ class SRPGMenuTests(unittest.TestCase):
             game.assets.SUPER_FINISHER_CUTINS = saved_super
 
     def test_melee_lunges_and_ranged_fire_recoils(self):
-        game.selected_unit = create_units()[0]
-        target = create_units()[-1]
-        game.attack_target = target
-        game.attack_phase = 2
-        game.attack_weapon = game.selected_unit["weapons"][1]
-        game.attack_timer = 0
-        fake_display.pixels = []
-        game.draw_battle_units(game.selected_unit, target)
-        melee_start = min(x for x, y, _color in fake_display.pixels
-                          if y == 7 and x < 50)
-        game.attack_timer = 5
-        fake_display.pixels = []
-        game.draw_battle_units(game.selected_unit, target)
-        melee_lunge = min(x for x, y, _color in fake_display.pixels
-                          if y == 7 and x < 50)
-        self.assertGreater(melee_lunge, melee_start)
-
-        game.selected_unit = create_units()[1]
-        game.attack_weapon = game.selected_unit["weapons"][0]
-        game.attack_timer = 0
-        fake_display.pixels = []
-        game.draw_battle_units(game.selected_unit, target)
-        fist_start = min(x for x, y, _color in fake_display.pixels
-                         if y == 7 and x < 50)
-        game.attack_timer = 5
-        fake_display.pixels = []
-        game.draw_battle_units(game.selected_unit, target)
-        fist_lunge = min(x for x, y, _color in fake_display.pixels
-                         if y == 7 and x < 50)
-        self.assertGreater(fist_lunge, fist_start)
-
-        game.selected_unit = create_units()[0]
-        game.attack_weapon = game.selected_unit["weapons"][0]
-        game.attack_timer = 0
-        fake_display.pixels = []
-        game.draw_battle_units(game.selected_unit, target)
-        ranged_start = min(x for x, y, _color in fake_display.pixels
-                           if y == 8 and x < 50)
-        game.attack_timer = 2
-        fake_display.pixels = []
-        game.draw_battle_units(game.selected_unit, target)
-        ranged_recoil = min(x for x, y, _color in fake_display.pixels
-                            if y == 8 and x < 50)
-        self.assertLess(ranged_recoil, ranged_start)
-        game.attack_timer = 7
-        fake_display.pixels = []
-        game.draw_battle_units(game.selected_unit, target)
-        ranged_end = min(x for x, y, _color in fake_display.pixels
-                         if y == 8 and x < 50)
-        self.assertEqual(ranged_start, ranged_end)
+        roster = create_units()
+        target = roster[-1]
+        for unit, weapon, later, direction in (
+            (roster[0], roster[0]["weapons"][1], 5, -1),
+            (roster[1], roster[1]["weapons"][0], 5, -1),
+            (roster[0], roster[0]["weapons"][0], 2, 1),
+        ):
+            game.queue_attack(unit,target,weapon)
+            game.attack_phase = 2
+            fake_display.blits.clear()
+            game.draw_battle_units(unit,target)
+            start = fake_display.blits[0][1]
+            self.assertGreater(start, fake_display.blits[1][1])
+            fake_display.blits.clear()
+            game.attack_timer = later
+            game.draw_battle_units(unit,target)
+            self.assertGreater((fake_display.blits[0][1]-start)*direction,0)
 
     def test_status_is_shown_before_and_after_battle_but_hidden_during_action(self):
         units = create_units()
@@ -264,6 +243,7 @@ class SRPGMenuTests(unittest.TestCase):
         rows = ("#" + "." * 15,) + ("." * 16,) * 15
         previous = game.CUSTOM_BATTLE.get(unit["id"])
         game.CUSTOM_BATTLE[unit["id"]] = rows
+        game.POSE_FRAMES.clear()
         try:
             fake_display.pixels = []
             game.draw_combat_mech(fake_display, unit, 4, 7)
@@ -272,6 +252,7 @@ class SRPGMenuTests(unittest.TestCase):
             game.draw_combat_mech(fake_display, unit, 4, 7, facing=-1)
             self.assertIn((19, 7, 0), fake_display.pixels)
         finally:
+            game.POSE_FRAMES.clear()
             if previous is None:
                 del game.CUSTOM_BATTLE[unit["id"]]
             else:

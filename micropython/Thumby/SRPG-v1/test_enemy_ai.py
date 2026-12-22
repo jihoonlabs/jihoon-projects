@@ -78,6 +78,11 @@ class EnemyRoleTests(unittest.TestCase):
         game.units, game.terrain, game.base_hp = [ship, artillery], FLOOR, 1000
         try:
             game.enemies_turn()
+            self.assertEqual(game.state, game.STATE_REACTION)
+            game.reaction_choice = 0
+            game.begin_incoming()
+            game.attack_damage = game.resolve_current_strike()
+            game.finish_attack()
             self.assertEqual((ship["hp"], game.base_hp), (920, 920))
             self.assertFalse(artillery["acted"])
         finally:

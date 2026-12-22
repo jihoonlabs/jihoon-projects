@@ -18,7 +18,7 @@ from campaign import (ARMOR_STEP, EN_STEP, EVADE_STEP, HIT_STEP, HP_CAP,
                       upgrade_evasion, upgrade_hp)
 from rules import (BASE_MAX_HP, BASE_TILE, MAP_HEIGHT,
                    MAP_WIDTH, MEDIUM, alive_units, can_target_weapon, can_use_weapon,
-                   hit_percent, in_range, mission_result, reachable_tiles,
+                   damage_for, hit_percent, in_range, mission_result, reachable_tiles,
                    resolve_attack, resolve_base_attack, reset_turn, unit_at, uses_energy)
 
 SCREEN_W = 72
@@ -91,7 +91,7 @@ enemy_index = None
 reaction_choice = 0
 counter_options = ()
 counter_weapon = None
-exchange_leg = 0  # 0: player attack, 1: incoming strike, 2: counter
+exchange_leg = 0  # 0: player attack, 1: enemy attack, 2: ally counter, 3: enemy counter
 
 thumby.display.setFPS(20)
 
@@ -181,6 +181,52 @@ def draw_status_screen(unit):
     draw_text("B:BK", 48, 31)
 
 
+MAP_GLYPHS = {
+    'R': (6, 5, 6, 5, 5),
+    'K': (5, 5, 6, 5, 5),
+    'V': (5, 5, 5, 5, 2),
+    'Z': (7, 1, 2, 4, 7),
+    'F': (7, 4, 6, 4, 4),
+    'S': (7, 4, 7, 1, 7),
+    'G': (7, 4, 5, 5, 7),
+    'M': (5, 7, 7, 5, 5),
+    'T': (7, 2, 2, 2, 2),
+    'B': (6, 5, 6, 5, 6),
+    'H': (5, 5, 7, 5, 5),
+    'E': (7, 4, 6, 4, 7),
+    '0': (7, 5, 5, 5, 7),
+    '1': (2, 6, 2, 2, 7),
+    '2': (7, 1, 7, 4, 7),
+    '3': (7, 1, 7, 1, 7),
+    '4': (5, 5, 7, 1, 1),
+    '5': (7, 4, 7, 1, 7),
+    '6': (7, 4, 7, 5, 7),
+    '7': (7, 1, 2, 2, 2),
+    '8': (7, 5, 7, 5, 7),
+    '9': (7, 5, 7, 1, 7),
+}
+
+
+def draw_unit_token(display, x, y, unit):
+    """Two tiny glyphs on a solid ally or outlined enemy nameplate."""
+    ally = unit["team"] == "ally"
+    display.drawFilledRectangle(x, y, 8, 7, 0)
+    if ally:
+        display.drawFilledRectangle(x, y, 8, 7, 1)
+    else:
+        display.drawRectangle(x, y, 8, 7, 1)
+    color = 0 if ally else 1
+    for index, char in enumerate(unit["id"][:2]):
+        rows = MAP_GLYPHS.get(char, (7, 1, 2, 0, 2))
+        for dy, row in enumerate(rows):
+            for dx in range(3):
+                if row & (4 >> dx):
+                    display.setPixel(x + 1 + index * 3 + dx, y + 1 + dy, color)
+    if ally and unit["acted"]:
+        # A black notch marks an ally that has already ended its turn.
+        display.setPixel(x, y, 0)
+
+
 def draw_map():
     display = thumby.display
     display.fill(0)
@@ -195,49 +241,33 @@ def draw_map():
             x = vx * TILE
             y = vy * TILE
             tile = terrain[wy][wx]
-            display.drawRectangle(x, y, TILE, TILE, 1)
+            unit = unit_at(units, wx, wy)
+            # Base and terrain stay sparse; only unit nameplates get full outlines.
             if tile == "#":
-                display.drawFilledRectangle(x + 1, y + 1, TILE - 2, TILE - 2, 1)
-                display.setPixel(x + 3, y + 3, 0)
-                display.setPixel(x + 5, y + 5, 0)
-            elif (wx + wy) % 4 == 0:
-                display.setPixel(x + 3, y + 4, 1)
-            if (wx, wy) == BASE_TILE:
+                display.drawLine(x + 1, y + 4, x + 4, y + 1, 1)
+                display.drawLine(x + 1, y + 6, x + 6, y + 1, 1)
+                display.drawLine(x + 3, y + 6, x + 6, y + 3, 1)
+            else:
+                display.setPixel(x + 7, y + 7, 1)
+            if unit is not None:
+                draw_unit_token(display, x, y, unit)
+            elif (wx, wy) == BASE_TILE:
                 display.drawRectangle(x + 1, y + 1, 6, 6, 1)
-                display.drawLine(x + 2, y + 3, x + 5, y + 3, 1)
-                display.drawFilledRectangle(x + 3, y + 4, 2, 2, 1)
             if selected_unit is not None and state == STATE_MOVE:
-                if (wx, wy) in movement_tiles:
-                    display.setPixel(x + 1, y + 1, 1)
-                    display.setPixel(x + 2, y + 1, 1)
+                if (wx, wy) in movement_tiles and unit is None:
+                    display.drawLine(x + 2, y + 3, x + 5, y + 3, 1)
+                    display.drawLine(x + 3, y + 2, x + 3, y + 5, 1)
             elif selected_unit is not None and state == STATE_TARGET:
                 weapon_range = (selected_weapon["range"] if selected_weapon
                                 else selected_unit["range"])
                 if (abs(wx - selected_unit["x"]) + abs(wy - selected_unit["y"])
                         <= weapon_range):
-                    display.setPixel(x + 1, y + 6, 1)
-            unit = unit_at(units, wx, wy)
-            if unit is not None:
-                if unit["team"] == "enemy":
-                    icon = ENEMY_ICON
-                elif unit["kind"] == "SHIP":
-                    icon = SHIP_ICON
-                else:
-                    default = REAL_ICON if unit["kind"] == "REAL" else SUPER_ICON
-                    icon = assets.SMALL_MECH_MAP_ICONS.get(unit["id"], default)
-                draw_bitmap(display, x, y, icon)
-                if unit["team"] == "enemy":
-                    role = unit.get("role")
-                    display.setPixel(x + 6, y + 1, 1)
-                    if role == SCOUT:
-                        display.setPixel(x + 5, y + 1, 1)
-                    elif role == ARTILLERY:
-                        display.setPixel(x + 6, y + 2, 1)
-            if selected_unit is unit and unit is not None:
-                display.drawRectangle(x, y, TILE, TILE, 1)
+                    display.setPixel(x + 2, y + 7, 1)
+                    display.setPixel(x + 5, y + 7, 1)
     cx = (cursor_x - camera_x) * TILE
     cy = (cursor_y - camera_y) * TILE
-    display.drawRectangle(cx + 1, cy + 1, TILE - 2, TILE - 2, 1)
+    # Cursor uses the bottom row, never overwriting the unit's name.
+    display.drawLine(cx, cy + 7, cx + 7, cy + 7, 1)
     if state == STATE_WEAPONS:
         draw_weapon_menu()
         return
@@ -288,89 +318,129 @@ def draw_title():
     draw_text("L/R A:GO", 12, 27)
 
 
+class BattleDisplay:
+    """Keep the allied unit on the right without mirroring labels."""
+    def __init__(self, attacker):
+        self.raw = thumby.display
+        self.mirror = attacker["team"] == "ally"
+
+    def setPixel(self, x, y, color):
+        self.raw.setPixel(71 - x if self.mirror else x, y, color)
+
+    def drawLine(self, x, y, x2, y2, color):
+        if self.mirror:
+            x, x2 = 71 - x, 71 - x2
+        self.raw.drawLine(x, y, x2, y2, color)
+
+    def drawRectangle(self, x, y, w, h, color):
+        self.raw.drawRectangle(72-x-w if self.mirror else x, y, w, h, color)
+
+    def drawFilledRectangle(self, x, y, w, h, color):
+        if w > 0 and h > 0:
+            self.raw.drawFilledRectangle(72-x-w if self.mirror else x, y, w, h, color)
+
+    def blit(self, data, x, y, w, h, key, mx, my):
+        self.raw.blit(data, 72-x-w if self.mirror else x, y, w, h,
+                      key, int(bool(mx) != self.mirror), my)
+
+
+def draw_impact(display, x, y, timer, destroyed):
+    """Flash, expanding fireball, then scattered debris; no rule effects."""
+    if timer < 3:
+        radius = 3 + 2*timer
+        for dx, dy in ((1,0),(0,1),(1,1),(1,-1)):
+            display.drawLine(x-dx*radius,y-dy*radius,x+dx*radius,y+dy*radius,0)
+        display.drawFilledRectangle(x-2,y-2,5,5,0)
+    elif timer < 7:
+        r = 6 + (2 if destroyed else 0) + (timer-3)//2
+        for row in range(-r,r+1):
+            w = r - abs(row)//2
+            display.drawLine(x-w,y+row,x+w,y+row,0)
+        display.drawLine(x-3,y-4,x+2,y+4,1)
+        display.drawLine(x-4,y+1,x+4,y-2,1)
+    else:
+        r = timer-2
+        for dx,dy in ((-1,-1),(0,-1),(1,-1),(-1,1),(1,1),(-1,0),(1,0)):
+            display.drawFilledRectangle(x+dx*r,y+dy*r,2,2,0)
+
+
 def draw_battle_units(attacker, defender, impact=False):
-    display = thumby.display
-    # Hide all HP/EN text during the action; the combat panel stays uncluttered.
-    display.fill(1)
-    display.drawLine(0, 32, 71, 32, 0)
-    melee = attack_weapon is not None and attack_weapon["style"] in ("blade", "fist")
-    attacker_x = 5
-    attacker_y = 7
-    attacker_pose = "idle"
-    defender_x = 51
-    defender_pose = "idle"
-    landed = attack_damage > 0
-    effect = attack_weapon.get("effect") if attack_weapon is not None else None
-    if melee and attack_phase == 2:
-        # Move into range, then strike. The figure advances instead of only
-        # drawing a slash across the gap.
-        attacker_x += min(24, attack_timer * 3)
-        attacker_pose = "walk" if attack_timer < 5 else "strike"
-    elif melee and attack_phase == 3:
-        attacker_x += max(0, 24 - attack_timer * 3)
-        attacker_pose = "recover"
-        if landed and attack_timer < 5:
-            defender_x += 3
-            defender_pose = "recoil"
-    elif not melee and attack_phase == 2:
-        # Recoil and settle around the launch frame so ranged attacks also move.
-        attacker_pose = "fire"
-        if attack_timer in (0, 1):
-            attacker_y = 6
-        elif attack_timer in (2, 3):
-            attacker_x = 3
-    elif attack_phase == 3 and landed and attack_timer < 5:
-        defender_x += 2
-        defender_pose = "recoil"
-    if attack_phase == 2 and attacker["id"] in ("RK", "RZ") and effect in KITE_ACTION_TICKS:
-        dx, dy = kite_action_offset(effect, attack_timer)
-        attacker_x, attacker_y = 5 + dx, 7 + dy
-    elif attack_phase == 3 and attacker["id"] in ("RK", "RZ") and melee:
-        attacker_x = 5 + max(0, 30 - attack_timer * 5)
-    defender_y = 7
-    if attack_phase == 3 and not landed and attack_timer < 5:
-        defender_y = 3 if defender["id"] == "RK" else 7
-        defender_x += 4
-    draw_combat_mech(display, attacker, attacker_x, attacker_y, facing=1,
-                     pose=attacker_pose, weapon=attack_weapon)
-    draw_combat_mech(display, defender, defender_x, defender_y, facing=-1,
-                     pose=defender_pose)
-
-    # Sparse manga speed lines frame the moving figures.
-    if melee and attack_phase == 2 and attack_timer >= 4:
-        display.drawLine(0, 11, 7, 11, 0)
-        display.drawLine(0, 22, 10, 22, 0)
-    elif not melee and attack_phase == 2 and attack_timer < 2:
-        display.drawLine(0, 11, 5, 11, 0)
-        display.drawLine(0, 22, 5, 22, 0)
-
-    shot_x = min(52, 23 + attack_timer * 4)
-    if attack_phase == 2 and attack_weapon is not None and draw_finisher_fx(
-            display, attack_weapon.get("effect"), attack_timer, attacker_x):
-        pass  # Custom marks replace only the generic attack effect.
-    elif melee:
-        if attack_phase == 2 and attack_timer >= 5:
-            if attack_weapon["style"] == "fist":
-                display.drawLine(attacker_x + 11, 16, attacker_x + 18, 16, 0)
-                display.drawFilledRectangle(attacker_x + 17, 14, 3, 4, 0)
-            else:
-                display.drawLine(attacker_x + 11, 14, attacker_x + 17, 8, 0)
-                display.drawLine(attacker_x + 12, 15, attacker_x + 18, 9, 0)
-    elif attack_phase == 2:
-        if attack_weapon is not None and attack_weapon["style"] == "beam":
-            display.drawLine(20, 14, shot_x, 14, 0)
-            display.drawLine(20, 16, shot_x, 16, 0)
+    raw = thumby.display
+    display = BattleDisplay(attacker)
+    raw.fill(1)
+    raw.drawLine(0, 32, 71, 32, 0)
+    t = attack_timer
+    melee = attack_weapon is not None and attack_weapon["style"] in ("blade","fist")
+    effect = attack_weapon.get("effect") if attack_weapon else None
+    ax, ay, dx, dy = 5, 7, 51, 7
+    pose = "idle"
+    if attack_phase == 5:
+        if melee:
+            ax += min(25,t*5)
+            pose = "walk"
         else:
-            display.drawLine(max(20, shot_x - 5), 15, shot_x, 15, 0)
-            display.drawFilledRectangle(shot_x, 14, 2, 2, 0)
-
-    if impact and landed:
-        for x, y in ((47, 12), (50, 9), (53, 15), (48, 19), (56, 11), (58, 18)):
-            display.setPixel(x, y, 0)
-        draw_text("-" + str(attack_damage), 46, 24, 0)
+            ax = 25
+            pose = "fire"
+    elif attack_phase == 2:
+        if melee:
+            ax += 25 if attack_is_special else min(25,t*4)
+            pose = "strike" if attack_is_special or t >= 5 else "walk"
+            if effect == "DAGGER":
+                ax = 5 + min(30,t*5)
+        else:
+            pose = "fire"
+            ax += -2 if t in (1,2) else 0
+        if effect in ("BURST","PISTOL","SNIPE"):
+            ox, oy = kite_action_offset(effect,t)
+            ax, ay = 5+ox,7+oy
     elif impact:
-        draw_text("MISS", 46, 24, 0)
-    draw_text(attack_name(attacker), 3, 34, 0)
+        if melee:
+            ax += max(0,25-t*4)
+            pose = "recover"
+        if attack_damage == 0:
+            step = min(4,t) if t < 7 else max(0,11-t)
+            dx += step
+            dy -= step
+        elif t < 5:
+            dx += 2
+    landed = attack_damage > 0
+    if not impact or melee or not landed:
+        draw_combat_mech(display, attacker, ax, ay, pose=pose, weapon=attack_weapon)
+    if attack_phase != 5 or melee:
+        if defender["hp"] > 0:
+            draw_combat_mech(display, defender, dx,dy,facing=-1,
+                             pose="evade" if impact and not landed else "recoil" if impact else "idle")
+    if attack_phase == 5 and not melee:
+        pulse = 2 + t%4
+        display.drawRectangle(43-pulse,16-pulse,2*pulse+1,2*pulse+1,0)
+        draw_text("AIM" if effect == "SNIPE" else "CHARGE", 3, 34, 0)
+        return
+    if attack_phase == 2:
+        if not draw_finisher_fx(display,effect,t,ax):
+            if melee and t >= 5:
+                display.drawLine(ax+11,22,ax+21,11,0)
+                display.drawLine(ax+13,23,ax+22,12,0)
+            elif not melee:
+                end = min(54,20+t*5)
+                if attack_weapon and attack_weapon["style"] == "beam":
+                    display.drawLine(20,14,end,14,0)
+                    display.drawLine(20,17,end,17,0)
+                else:
+                    for offset in (0,5,10):
+                        shot=end-offset
+                        if shot>=20:
+                            display.drawLine(max(20,shot-2),15,shot,15,0)
+    if impact:
+        if landed:
+            draw_impact(display,58,16,t,defender["hp"] <= 0)
+        elif not melee:
+            shot = 54 + t*4
+            if shot < 78:
+                display.drawLine(max(20,shot-8),16,min(71,shot),16,0)
+        draw_text("-"+str(attack_damage) if landed else "MISS",
+                  1 if defender["team"] == "enemy" else 42,26,0)
+    draw_text(attacker["id"]+">"+defender["id"],1,0,0)
+    draw_text(attack_name(attacker),3,34,0)
 
 
 def draw_battle_gauges(display, unit, x, weapon=None):
@@ -395,77 +465,80 @@ def draw_combat_status(attacker, defender, result=False):
     display.fill(1)
     display.drawLine(35, 0, 35, 31, 0)
     display.drawLine(0, 32, 71, 32, 0)
-    draw_battle_gauges(display, attacker, 1, attack_weapon)
-    draw_battle_gauges(display, defender, 37)
+    if attacker["team"] == "ally":
+        draw_battle_gauges(display, defender, 1)
+        draw_battle_gauges(display, attacker, 37, attack_weapon)
+    else:
+        draw_battle_gauges(display, attacker, 1, attack_weapon)
+        draw_battle_gauges(display, defender, 37)
     label = attack_weapon["short"] if attack_weapon is not None else "ATK"
-    if exchange_leg == 1:
-        label = ("ATK", "GUARD", "EVADE")[reaction_choice]
+    if exchange_leg in (0,1) and reaction_choice != 0:
+        label = ("ATK", "GRD", "EVD")[reaction_choice]
     draw_text(label, 3, 34, 0)
     if result:
         draw_text("MISS" if attack_damage == 0 else "-" + str(attack_damage), 42, 34, 0)
     else:
         chance = hit_percent(attacker, defender, attack_weapon)
-        if exchange_leg == 1 and reaction_choice == 2:
+        if exchange_leg in (0,1) and reaction_choice == 2:
             chance = max(5, chance - EVADE_PENALTY)
         draw_text("HIT" + str(chance) + "%", 30, 34, 0)
 
 
+POSE_FRAMES = {}
+
+
+def mech_frame(unit, pose, effect):
+    """Pack existing original art into a native masked bitmap, lazily cached."""
+    uid = unit["id"]
+    variant = attack_timer % 2 if pose == "walk" else 0
+    key = (uid if unit["team"] == "ally" else "enemy",pose,effect,variant)
+    if key in POSE_FRAMES:
+        return POSE_FRAMES[key]
+    rows = CUSTOM_BATTLE.get(uid, battle_sprite(unit))
+    # White background is transparent; preserve the original negative space.
+    pixels = bytearray([255]*48)
+    def ink(x,y):
+        if 0 <= x < 16 and 0 <= y < 20:
+            pixels[(y//8)*16+x] &= 255 ^ (1 << (y%8))
+    def place(rows):
+        for ry,row in enumerate(rows):
+            # Stretch the full-size machines vertically by four rows, but keep
+            # the established RK/RZ small and medium silhouettes intact.
+            ys = (ry+3,) if uid in ("RK","RZ") else range(ry*20//16,(ry+1)*20//16)
+            for rx,value in enumerate(row):
+                if value not in ("#",":"):
+                    continue
+                for y in ys:
+                    x=rx
+                    if pose == "walk" and ry >= 11:
+                        x += (1 if rx<8 else -1) * (1 if variant else -1)
+                    elif pose in ("recoil","evade") and ry < 10:
+                        x -= 1
+                    elif pose == "strike" and ry in (6,7,8,9) and rx>=9:
+                        x += 2
+                    elif pose == "fire" and ry in (6,7,8) and rx>=9:
+                        y -= 1
+                    ink(x,y)
+    place(rows)
+    if uid in ("RK","RZ"):
+        layers = assets.KITE_WEAPON_LAYERS if uid == "RK" else assets.RZ_WEAPON_LAYERS
+        place(layers.get(effect,layers["BURST"]))
+    # Bound the cache so the 264KB device does not retain all variants.
+    if len(POSE_FRAMES) >= 24:
+        POSE_FRAMES.clear()
+    POSE_FRAMES[key] = pixels
+    return pixels
+
+
 def draw_combat_mech(display, unit, x, y, facing=1, pose="idle", weapon=None):
-    """Draw a compact articulated mech that leaves room for attack animation."""
-    def point(px, py):
-        return (x + (px if facing > 0 else 15 - px), y + py)
-
-    forward_hand = (15, 7 if pose == "strike" else 9) if pose in ("strike", "recover") else (12, 7)
-    custom_rows = CUSTOM_BATTLE.get(unit["id"])
-    if custom_rows and unit["id"] in ("RK", "RZ"):
-        effect = weapon.get("effect") if weapon is not None else None
-        layers = assets.KITE_WEAPON_LAYERS if unit["id"] == "RK" else assets.RZ_WEAPON_LAYERS
-        layer = layers.get(effect, layers["BURST"])
-        draw_custom_mech(display, x, y, custom_rows, facing)
-        draw_custom_mech(display, x, y, layer, facing)
-        return
-    if custom_rows:
-        if unit["id"] in assets.SMALL_MECH_MAP_ICONS:
-            forward_hand = (14 if pose == "strike" else 12, 11)
-        draw_custom_mech(display, x, y, custom_rows, facing)
-    else:
-        # Head, visor, and an antenna give the compact fallback a robot read.
-        hx, hy = point(5, 0)
-        display.drawRectangle(hx, hy, 5, 4, 0)
-        ax, ay = point(7, 0)
-        display.drawLine(ax, ay, ax, ay - 2, 0)
-        vx, vy = point(8, 2)
-        display.drawLine(vx, vy, vx + facing, vy, 0)
-
-        if unit["kind"] == "SUPER":
-            tx, ty = point(4, 5)
-            display.drawFilledRectangle(min(tx, tx + 7), ty, 8, 6, 0)
-            display.drawLine(*point(3, 5), *point(12, 5), 0)
-        else:
-            display.drawLine(*point(7, 4), *point(7, 11), 0)
-            display.drawLine(*point(5, 5), *point(10, 5), 0)
-
-        stride = 2 if pose == "walk" and attack_timer % 2 else -2 if pose == "walk" else 0
-        display.drawLine(*point(5, 6), *point(3, 9), 0)
-        display.drawLine(*point(10, 6), *point(*forward_hand), 0)
-        display.drawLine(*point(6, 11), *point(5 + stride, 15), 0)
-        display.drawLine(*point(8, 11), *point(10 - stride, 15), 0)
-
-    if weapon is not None and weapon["style"] not in ("blade", "fist"):
-        # A held rifle/cannon stays attached while its shot crosses the panel.
-        hand_x, hand_y = point(*forward_hand)
-        muzzle_x, muzzle_y = point(16, forward_hand[1])
-        display.drawLine(hand_x, hand_y, muzzle_x, muzzle_y, 0)
-        display.drawLine(hand_x, hand_y - 1, muzzle_x - facing, muzzle_y - 1, 0)
-    elif pose == "strike" and weapon is not None and weapon["style"] == "blade":
-        hand_x, hand_y = point(*forward_hand)
-        blade_x, blade_y = point(15, 2)
-        display.drawLine(hand_x, hand_y, blade_x, blade_y, 0)
-    elif pose == "strike" and weapon is not None and weapon["style"] == "fist":
-        hand_x, hand_y = point(*forward_hand)
-        fist_x, fist_y = point(15, forward_hand[1])
-        display.drawLine(hand_x, hand_y, fist_x, fist_y, 0)
-        display.drawFilledRectangle(fist_x - 1, fist_y - 1, 2, 2, 0)
+    effect = weapon.get("effect") if weapon else None
+    display.blit(mech_frame(unit,pose,effect),x,y,16,20,1,int(facing<0),0)
+    if weapon and unit["id"] not in ("RK","RZ") and weapon["style"] not in ("blade","fist"):
+        hand=x+14 if facing>0 else x+1
+        display.drawLine(hand,y+11,hand+facing*4,y+11,0)
+    elif weapon and weapon["style"] == "blade" and pose == "strike":
+        hand=x+14 if facing>0 else x+1
+        display.drawLine(hand,y+11,hand+facing*4,y+4,0)
 
 
 def draw_custom_mech(display, x, y, rows, facing):
@@ -525,8 +598,40 @@ def start_attack(weapon):
     if not can_use_weapon(selected_unit, weapon):
         message = "NO AMMO" if weapon.get("ammo") == 0 else "EN LOW"
         return
-    queue_attack(selected_unit, target, weapon)
+    begin_player_exchange(selected_unit, target, weapon)
     message = "ATTACK"
+
+
+def combat_weapons(unit):
+    if unit.get("weapons"):
+        return unit["weapons"]
+    return [{"name":"ENEMY SHOT","short":"SHOT","power":unit["attack"],
+             "range":unit["range"],"style":"shot"}]
+
+
+def legal_counters(defender, attacker):
+    return [w for w in combat_weapons(defender) if in_range(defender,attacker,w)
+            and can_use_weapon(defender,w) and can_target_weapon(w,attacker)]
+
+
+def begin_player_exchange(attacker,target,weapon):
+    global exchange_leg,counter_weapon,reaction_choice
+    exchange_leg = 0
+    legal = legal_counters(target,attacker)
+    # Same reaction rules as the allied menu; conservative enemy AI.
+    projected = damage_for(attacker,target,weapon["power"])
+    chance = hit_percent(attacker,target,weapon)
+    counter_weapon = None
+    if projected >= target["hp"] and target["hp"] > projected//2:
+        reaction_choice = 1
+    elif chance < 55:
+        reaction_choice = 2
+    elif legal:
+        reaction_choice = 0
+        counter_weapon = max(legal,key=lambda w:w["power"])
+    else:
+        reaction_choice = 0
+    queue_attack(attacker,target,weapon)
 
 
 def queue_attack(attacker, target, weapon):
@@ -555,16 +660,28 @@ def show_mission_result():
 
 def finish_attack():
     global selected_unit, attack_target, selected_weapon, attack_weapon, state
-    global exchange_leg, counter_weapon, counter_options, enemy_index
-    if exchange_leg == 1 and counter_weapon is not None and attack_target["hp"] > 0:
-        exchange_leg = 2
-        queue_attack(attack_target, selected_unit, counter_weapon)
+    global exchange_leg, counter_weapon, counter_options, enemy_index, base_hp
+    global reaction_choice
+    # Ship HP is authoritative, including counterattacks.
+    ship = next((u for u in units if u["kind"] == "SHIP"),None)
+    if ship is not None:
+        base_hp = ship["hp"]
+    if (exchange_leg in (0,1) and counter_weapon is not None
+            and attack_target["hp"] > 0 and selected_unit["hp"] > 0
+            and can_use_weapon(attack_target,counter_weapon)
+            and can_target_weapon(counter_weapon,selected_unit)
+            and in_range(attack_target,selected_unit,counter_weapon)
+            and not mission_result(units,base_hp)):
+        exchange_leg = 2 if exchange_leg == 1 else 3
+        queue_attack(attack_target,selected_unit,counter_weapon)
         return
-    enemy_phase = exchange_leg != 0
-    if not enemy_phase:
+    enemy_phase = exchange_leg in (1,2)
+    if exchange_leg == 0:
         selected_unit["acted"] = True
+    elif exchange_leg == 3:
+        attack_target["acted"] = True
     selected_unit = attack_target = selected_weapon = attack_weapon = None
-    exchange_leg = 0
+    exchange_leg = reaction_choice = 0
     counter_weapon = None
     counter_options = ()
     if show_mission_result():
@@ -584,12 +701,11 @@ def roll_attack():
 
 def resolve_current_strike():
     roll = roll_attack()
-    if exchange_leg == 1:
-        return resolve_attack(selected_unit, attack_target, roll=roll,
-                              hit_penalty=EVADE_PENALTY if reaction_choice == 2 else 0,
-                              guarding=reaction_choice == 1)
     return resolve_attack(selected_unit, attack_target, attack_is_special,
-                          attack_weapon, roll, mark_acted=exchange_leg != 2)
+                          attack_weapon, roll,
+                          hit_penalty=EVADE_PENALTY if exchange_leg in (0,1) and reaction_choice == 2 else 0,
+                          guarding=exchange_leg in (0,1) and reaction_choice == 1,
+                          mark_acted=exchange_leg == 0)
 
 
 def update_attack():
@@ -597,7 +713,11 @@ def update_attack():
     attack_timer += 1
     if attack_phase == 0:
         if attack_timer >= 10:
-            attack_phase = 1 if attack_is_special else 2
+            attack_phase = 5 if attack_is_special else 2
+            attack_timer = 0
+    elif attack_phase == 5:
+        if attack_timer >= 6:
+            attack_phase = 1
             attack_timer = 0
     elif attack_phase == 1:
         if attack_timer >= 12:
@@ -610,7 +730,7 @@ def update_attack():
             attack_damage = resolve_current_strike()
             attack_phase = 3
             attack_timer = 0
-    elif attack_phase == 3 and attack_timer >= 8:
+    elif attack_phase == 3 and attack_timer >= 12:
         attack_phase = 4
         attack_timer = 0
     elif attack_phase == 4 and attack_timer >= 12:
@@ -629,10 +749,10 @@ def draw_attack():
 
 
 def open_kite_reaction(enemy, target):
+    """Open the response menu for every allied defender (legacy entry name)."""
     global selected_unit, attack_target, reaction_choice, counter_options, state
     selected_unit, attack_target = enemy, target
-    counter_options = [w for w in target["weapons"] if in_range(target, enemy, w)
-                       and can_use_weapon(target, w) and can_target_weapon(w, enemy)]
+    counter_options = legal_counters(target,enemy)
     reaction_choice = 0 if counter_options else 1
     state = STATE_REACTION
 
@@ -654,7 +774,7 @@ def draw_reaction():
     chance = hit_percent(selected_unit, attack_target)
     if reaction_choice == 2:
         chance = max(5, chance - EVADE_PENALTY)
-    draw_text(selected_unit["id"] + ">RK " + str(chance) + "%", 1, 0)
+    draw_text(selected_unit["id"] + ">" + attack_target["id"] + " " + str(chance) + "%", 1, 0)
     for i, label in enumerate(REACTIONS):
         marker = ">" if i == reaction_choice else " "
         extra = " -" if i == 0 and not counter_options else " 1/2" if i == 1 else ""
@@ -666,7 +786,7 @@ def begin_incoming(weapon=None):
     global counter_weapon, exchange_leg
     counter_weapon = weapon
     exchange_leg = 1
-    queue_attack(selected_unit, attack_target, None)
+    queue_attack(selected_unit, attack_target, combat_weapons(selected_unit)[0])
 
 
 def handle_reaction_input():
@@ -723,18 +843,17 @@ def enemies_turn():
             if not in_range(enemy, target):
                 target = None
         if target is not None:
-            if target["id"] == "RK":
-                open_kite_reaction(enemy, target)
-                return
-            resolve_attack(enemy, target, roll=roll_attack())
-            if target["kind"] == "SHIP":
-                base_hp = target["hp"]
+            open_kite_reaction(enemy, target)
+            return
         elif not special and (abs(enemy["x"] - BASE_TILE[0]) + abs(enemy["y"] - BASE_TILE[1])
                               <= enemy["range"]):
             base_hp = resolve_base_attack(enemy, base_hp)
             ship = next((unit for unit in units if unit["kind"] == "SHIP"), None)
             if ship is not None:
                 ship["hp"] = base_hp
+            if show_mission_result():
+                enemy_index = None
+                return
     enemy_index = None
     reset_turn(units)
     if not show_mission_result():
@@ -939,7 +1058,7 @@ def update():
                 finish_attack()
             else:
                 # Skipping the action still displays its final HP/EN result.
-                if attack_phase < 3:
+                if attack_phase in (0,1,2,5):
                     attack_damage = resolve_current_strike()
                 attack_phase = 4
                 attack_timer = 0

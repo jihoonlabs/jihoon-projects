@@ -63,8 +63,8 @@ class KiteAnimationTests(unittest.TestCase):
         self.kite["accuracy"] = 10
         with patch.object(game, "attack_weapon", self.kite["weapons"][2]):
             game.draw_combat_status(self.kite, ship)
-        self.assertIn(("400", 1, 16), fake_display.text)
-        self.assertIn(("1000", 37, 16), fake_display.text)
+        self.assertIn(("400", 37, 16), fake_display.text)
+        self.assertIn(("1000", 1, 16), fake_display.text)
         self.assertIn(("HIT100%", 30, 34), fake_display.text)
         self.assertTrue(all(x + 6 * len(text) <= 72 and y + 6 <= 40
                             for text, x, y in fake_display.text))

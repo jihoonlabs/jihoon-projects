@@ -68,7 +68,7 @@ class KiteAmmoTests(unittest.TestCase):
         self.assertIn("NO AMMO", [row[0] for row in fake_display.text])
 
     def test_sniper_animation_skip_spends_one_round_before_or_after_impact(self):
-        for frames in (0, 30):
+        for frames in (0, 12, 50):
             self.reset_game()
             game.selected_unit, game.selected_weapon = self.kite, self.kite["weapons"][-1]
             game.cursor_x, game.cursor_y = self.scout["x"], self.scout["y"]
@@ -79,6 +79,9 @@ class KiteAmmoTests(unittest.TestCase):
                 game.update()
             self.press("B")
             self.press("B")
+            if game.state == game.STATE_ATTACK and game.exchange_leg == 3:
+                self.press("B")
+                self.press("B")
             self.assertEqual(game.selected_unit, None)
             self.assertEqual((self.kite["en"], self.kite["weapons"][-1]["ammo"]), (0, 1))
 

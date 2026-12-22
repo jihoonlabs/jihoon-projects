@@ -100,6 +100,8 @@ class KiteReactionTests(unittest.TestCase):
         self.press("DAA")  # Burst at adjacent scout.
         with patch.object(game, "roll_attack", return_value=0):
             self.press("BB")
+            self.assertEqual(game.exchange_leg, 3)
+            self.press("BB")
         self.assertEqual((self.scout["hp"], game.state), (95, game.STATE_REACTION))
 
     def test_guard_halves_damage_and_evade_reduces_hit_rate(self):

@@ -47,9 +47,11 @@ class KiteTacticsTests(unittest.TestCase):
         self.assertEqual(game.state, game.STATE_ATTACK)
         with patch.object(game, "roll_attack", return_value=0):
             self.press("BB")
+            if game.state == game.STATE_ATTACK and game.exchange_leg == 3:
+                self.press("BB")
         self.assertEqual(game.state, game.STATE_MAP)
 
-    def test_outpost_kite_draws_a_scout_and_heavy_ally_finishes_it(self):
+    def test_outpost_kite_supports_a_heavy_ally_against_scout(self):
         roster = {u["id"]: u for u in game.units}
         kite, gunner, scout = (roster[k] for k in ("RK", "RF", "E1"))
         allies = alive_units(game.units, "ally")
@@ -86,7 +88,7 @@ class KiteTacticsTests(unittest.TestCase):
         self.command("END")
         self.select(gunner)
         self.attack(gunner, 2, scout)
-        self.assertEqual(scout["hp"], 0)
+        self.assertEqual(scout["hp"], 80)  # Enemy guards a potentially lethal shot.
 
     def test_four_digit_ship_hp_and_three_digit_result_fit(self):
         ship = next(u for u in game.units if u["kind"] == "SHIP")

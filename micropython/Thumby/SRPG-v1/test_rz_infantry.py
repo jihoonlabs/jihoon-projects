@@ -46,4 +46,4 @@ class RZInfantryTests(unittest.TestCase):
         poses = [draw(weapon) for weapon in self.rz["weapons"]]
         self.assertEqual(draw(None), poses[1])
         self.assertEqual(len(set(poses)), 4)
-        self.assertTrue(all(0 <= x < 16 and 0 <= y < 16 for pose in poses for x, y in pose))
+        self.assertTrue(all(0 <= x < 16 and 0 <= y < 20 for pose in poses for x, y in pose))

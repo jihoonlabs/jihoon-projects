@@ -23,6 +23,9 @@ class KiteCutInTests(unittest.TestCase):
             game.attack_timer = 0
             for _ in range(10):
                 game.update_attack()
+            self.assertEqual(game.attack_phase, 5)
+            for _ in range(6):
+                game.update_attack()
             self.assertEqual(game.attack_phase, 1)
             game.draw_attack()
             frame, x, y, width, height, *_ = frames[0]

@@ -60,7 +60,7 @@ class SmallMechTests(unittest.TestCase):
             return {(x - 10, y - 6) for x, y, color in fake_display.pixels if color == 0}
 
         def marked(rows):
-            return {(x, y) for y, row in enumerate(rows) for x, pixel in enumerate(row)
+            return {(x, y+3) for y, row in enumerate(rows) for x, pixel in enumerate(row)
                     if pixel == "#"}
         body = marked(CUSTOM_BATTLE["RK"])
         idle = body | marked(KITE_WEAPON_LAYERS["BURST"])
