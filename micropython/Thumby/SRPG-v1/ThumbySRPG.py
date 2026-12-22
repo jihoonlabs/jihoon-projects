@@ -6,7 +6,8 @@ import thumby
 import assets
 
 from enemy_ai import ARTILLERY, SCOUT, plan_special_enemy
-from finisher_fx import draw_finisher_fx, KITE_ACTION_TICKS, kite_action_offset
+from finisher_fx import (draw_finisher_fx, draw_finisher_ready, action_ticks,
+                         draw_infantry_impact, draw_infantry_miss, kite_action_offset)
 
 from assets import (ENEMY_BATTLE, ENEMY_ICON, REAL_BATTLE, REAL_CUTIN,
                     REAL_ICON, SHIP_BATTLE, SHIP_CUTIN, SHIP_ICON,
@@ -293,19 +294,45 @@ def draw_map():
                 draw_text(label, overlay_x + 3, y, 0)
             else:
                 draw_text(label, overlay_x + 2, y, 1)
-    elif state in (STATE_MOVE, STATE_TARGET):
-        draw_text("MOVE" if state == STATE_MOVE else "TARGET", 1, 1)
-        draw_text(message if message == "NO AIR" else message[:4], 1, 8)
-        if state == STATE_TARGET:
-            target = unit_at(units, cursor_x, cursor_y)
-            if target is not None and target["team"] == "enemy":
-                if target.get("airborne", False):
-                    draw_text("AIR", 43, 8)
-                draw_text("SML"[target.get("size", MEDIUM)], 65, 8)
-                if (in_range(selected_unit, target, selected_weapon)
-                        and can_target_weapon(selected_weapon, target)):
-                    draw_text(str(hit_percent(selected_unit, target, selected_weapon)) + "%", 47, 1)
+    elif state == STATE_TARGET:
+        target = unit_at(units, cursor_x, cursor_y)
+        if target is not None and target["team"] == "enemy":
+            draw_target_forecast(selected_unit, target, selected_weapon, cy)
+        else:
+            draw_text("TARGET", 1, 1)
+            draw_text(message[:4], 1, 8)
+            draw_text("A:OK B:BK", 1, 34)
+    elif state == STATE_MOVE:
+        draw_text("MOVE", 1, 1)
+        draw_text(message[:4], 1, 8)
         draw_text("A:OK B:BK", 1, 34)
+
+
+def draw_target_forecast(attacker, target, weapon, cursor_screen_y):
+    """A compact preview opposite the cursor, before committing a strike."""
+    display = thumby.display
+    # The two-cell-high panel never covers the selected enemy nameplate.
+    y = 24 if cursor_screen_y < 16 else 0
+    display.drawFilledRectangle(0,y,72,16,0)
+    size = "A" if target.get("airborne",False) else "SML"[target.get("size",MEDIUM)]
+    draw_text(target["id"]+size,1,y)
+    draw_text(str(target["hp"]),21,y)
+    if not in_range(attacker,target,weapon):
+        draw_text("OUT RANGE",1,y+8)
+        return
+    if not can_target_weapon(weapon,target):
+        draw_text("AIR",51,y)
+        draw_text("NO AIR",1,y+8)
+        return
+    if not can_use_weapon(attacker,weapon):
+        draw_text("NO AMMO" if weapon.get("ammo")==0 else "EN LOW",1,y+8)
+        return
+    chance,damage,response,reply_damage = battle_forecast(attacker,target,weapon)
+    draw_text(str(chance)+"%",47,y)
+    # D = damage if hit; C = possible counter damage if the target survives.
+    label = "GRD" if response==1 else "EVD" if response==2 else (
+        "C"+str(reply_damage) if reply_damage is not None else "C-")
+    draw_text("D"+str(damage)+" "+label,1,y+8)
 
 
 def draw_title():
@@ -372,7 +399,7 @@ def draw_battle_units(attacker, defender, impact=False):
     t = attack_timer
     melee = attack_weapon is not None and attack_weapon["style"] in ("blade","fist")
     effect = attack_weapon.get("effect") if attack_weapon else None
-    ax, ay, dx, dy = 5, 7, 51, 7
+    ax, ay, dx, dy = 5, 10, 51, 10
     pose = "idle"
     if attack_phase == 5:
         if melee:
@@ -390,9 +417,9 @@ def draw_battle_units(attacker, defender, impact=False):
         else:
             pose = "fire"
             ax += -2 if t in (1,2) else 0
-        if effect in ("BURST","PISTOL","SNIPE"):
+        if effect in ("BURST","PISTOL","SNIPE","SALVO"):
             ox, oy = kite_action_offset(effect,t)
-            ax, ay = 5+ox,7+oy
+            ax, ay = 5+ox,10+oy
     elif impact:
         if melee:
             ax += max(0,25-t*4)
@@ -400,7 +427,7 @@ def draw_battle_units(attacker, defender, impact=False):
         if attack_damage == 0:
             step = min(4,t) if t < 7 else max(0,11-t)
             dx += step
-            dy -= step
+            dy -= min(2,step)
         elif t < 5:
             dx += 2
     landed = attack_damage > 0
@@ -411,9 +438,12 @@ def draw_battle_units(attacker, defender, impact=False):
             draw_combat_mech(display, defender, dx,dy,facing=-1,
                              pose="evade" if impact and not landed else "recoil" if impact else "idle")
     if attack_phase == 5 and not melee:
-        pulse = 2 + t%4
-        display.drawRectangle(43-pulse,16-pulse,2*pulse+1,2*pulse+1,0)
-        draw_text("AIM" if effect == "SNIPE" else "CHARGE", 3, 34, 0)
+        label = draw_finisher_ready(display,effect,t)
+        if label is None:
+            pulse = 2+t%4
+            display.drawRectangle(43-pulse,18-pulse,2*pulse+1,2*pulse+1,0)
+            label = "CHARGE"
+        draw_text(label,3,34,0)
         return
     if attack_phase == 2:
         if not draw_finisher_fx(display,effect,t,ax):
@@ -432,15 +462,18 @@ def draw_battle_units(attacker, defender, impact=False):
                             display.drawLine(max(20,shot-2),15,shot,15,0)
     if impact:
         if landed:
-            draw_impact(display,58,16,t,defender["hp"] <= 0)
-        elif not melee:
-            shot = 54 + t*4
+            if not draw_infantry_impact(display,effect,t):
+                draw_impact(display,58,19,t,defender["hp"] <= 0)
+        elif not melee and not draw_infantry_miss(display,effect,t):
+            shot = 54+t*4
             if shot < 78:
-                display.drawLine(max(20,shot-8),16,min(71,shot),16,0)
-        draw_text("-"+str(attack_damage) if landed else "MISS",
-                  1 if defender["team"] == "enemy" else 42,26,0)
+                display.drawLine(max(20,shot-8),18,min(71,shot),18,0)
     draw_text(attacker["id"]+">"+defender["id"],1,0,0)
-    draw_text(attack_name(attacker),3,34,0)
+    # Result belongs in the footer, not over the target/explosion.
+    if impact:
+        draw_text("-"+str(attack_damage) if landed else "MISS",3,34,0)
+    else:
+        draw_text(attack_name(attacker),3,34,0)
 
 
 def draw_battle_gauges(display, unit, x, weapon=None):
@@ -614,23 +647,35 @@ def legal_counters(defender, attacker):
             and can_use_weapon(defender,w) and can_target_weapon(w,attacker)]
 
 
+def choose_enemy_response(attacker,target,weapon):
+    """Preview and execution use this same deterministic decision."""
+    projected = damage_for(attacker,target,weapon["power"])
+    chance = hit_percent(attacker,target,weapon)
+    if projected >= target["hp"] and target["hp"] > projected//2:
+        return 1,None
+    if chance < 55:
+        return 2,None
+    legal = legal_counters(target,attacker)
+    return 0,max(legal,key=lambda w:w["power"]) if legal else None
+
+
+def battle_forecast(attacker,target,weapon):
+    """Read-only estimate: no rolls, action flags or resource consumption."""
+    choice,reply = choose_enemy_response(attacker,target,weapon)
+    chance = hit_percent(attacker,target,weapon)
+    damage = damage_for(attacker,target,weapon["power"])
+    if choice == 1:
+        damage = max(1, damage//2)
+    elif choice == 2:
+        chance = max(5,chance-EVADE_PENALTY)
+    reply_damage = damage_for(target,attacker,reply["power"]) if reply is not None else None
+    return chance,damage,choice,reply_damage
+
+
 def begin_player_exchange(attacker,target,weapon):
     global exchange_leg,counter_weapon,reaction_choice
     exchange_leg = 0
-    legal = legal_counters(target,attacker)
-    # Same reaction rules as the allied menu; conservative enemy AI.
-    projected = damage_for(attacker,target,weapon["power"])
-    chance = hit_percent(attacker,target,weapon)
-    counter_weapon = None
-    if projected >= target["hp"] and target["hp"] > projected//2:
-        reaction_choice = 1
-    elif chance < 55:
-        reaction_choice = 2
-    elif legal:
-        reaction_choice = 0
-        counter_weapon = max(legal,key=lambda w:w["power"])
-    else:
-        reaction_choice = 0
+    reaction_choice,counter_weapon = choose_enemy_response(attacker,target,weapon)
     queue_attack(attacker,target,weapon)
 
 
@@ -725,7 +770,7 @@ def update_attack():
             attack_timer = 0
     elif attack_phase == 2:
         effect = attack_weapon.get("effect") if attack_weapon is not None else None
-        duration = KITE_ACTION_TICKS.get(effect, 8)
+        duration = action_ticks(effect)
         if attack_timer >= duration:
             attack_damage = resolve_current_strike()
             attack_phase = 3
@@ -767,19 +812,29 @@ def draw_reaction():
             chance = str(hit_percent(attack_target, selected_unit, weapon))
             ammo = "A" + str(weapon["ammo"]) if "ammo" in weapon else ""
             line = marker + weapon["short"][:3] + " " + chance + "%" + ammo
-            draw_text(line, 1, 7 + 7 * i)
+            y=8+8*i
+            if i==weapon_index:
+                display.drawFilledRectangle(0,y,72,8,1)
+            draw_text(line,1,y,0 if i==weapon_index else 1)
         if len(counter_options) < 4:
             draw_text("A:OK B:BACK", 1, 32)
         return
-    chance = hit_percent(selected_unit, attack_target)
+    incoming_weapon = combat_weapons(selected_unit)[0]
+    chance = hit_percent(selected_unit, attack_target,incoming_weapon)
     if reaction_choice == 2:
         chance = max(5, chance - EVADE_PENALTY)
     draw_text(selected_unit["id"] + ">" + attack_target["id"] + " " + str(chance) + "%", 1, 0)
     for i, label in enumerate(REACTIONS):
         marker = ">" if i == reaction_choice else " "
         extra = " -" if i == 0 and not counter_options else " 1/2" if i == 1 else ""
-        draw_text(marker + label + extra, 1, 7 + 7 * i)
-    draw_text("A:OK", 1, 32)
+        y=8+8*i
+        if i==reaction_choice:
+            display.drawFilledRectangle(0,y,72,8,1)
+        draw_text(marker+label+extra,1,y,0 if i==reaction_choice else 1)
+    projected = damage_for(selected_unit,attack_target,incoming_weapon["power"])
+    if reaction_choice == 1:
+        projected = max(1,projected//2)
+    draw_text("A:OK D"+str(projected),1,32)
 
 
 def begin_incoming(weapon=None):

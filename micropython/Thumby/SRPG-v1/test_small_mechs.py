@@ -96,7 +96,7 @@ class SmallMechTests(unittest.TestCase):
         self.assertGreater(resolve_attack(kite, target, weapon=pistol, roll=90), 0)
         game.start_mission(0)
         try:
-            game.units = [kite, dict(target, team="enemy", id="EX", kind="ENEMY")]
+            game.units = [kite, dict(target, team="enemy", id="EX", kind="ENEMY", attack=180, range=2)]
             game.selected_unit, game.selected_weapon = kite, pistol
             game.state = game.STATE_TARGET
             game.cursor_x, game.cursor_y = target["x"], target["y"]
