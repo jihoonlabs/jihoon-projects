@@ -6,6 +6,8 @@ BASE_TILE = (0, 0)
 BASE_MAX_HP = 1000
 BASE_GUARD = 50
 SMALL, MEDIUM, LARGE = range(3)
+SKILLS = ("AIM", "EVA")
+SKILL_BONUS = 20
 MECH_SIZES = {
     "RV": SMALL, "RZ": MEDIUM, "RF": LARGE, "RK": SMALL,
     "SG": LARGE, "SM": MEDIUM, "ST": SMALL, "SB": SMALL,
@@ -202,10 +204,27 @@ def uses_energy(unit):
     return any(weapon.get("en_cost", 0) for weapon in unit.get("weapons", ()))
 
 
+def can_use_skill(unit):
+    return (unit["team"] == "ally" and unit["kind"] != "SHIP"
+            and unit["hp"] > 0 and not unit["acted"]
+            and not unit.get("skill_used", False))
+
+
+def activate_skill(unit, skill):
+    """One choice per mobile ally per map. Activation never ends its turn."""
+    if skill not in SKILLS or not can_use_skill(unit):
+        return False
+    unit["skill_used"] = True
+    unit["skill"] = skill
+    return True
+
+
 def hit_percent(attacker, defender, weapon=None):
     bonus = weapon.get("hit_bonus", 0) if weapon is not None else 0
+    aim = SKILL_BONUS if attacker.get("skill") == "AIM" else 0
+    evade = SKILL_BONUS if defender.get("skill") == "EVA" else 0
     return max(5, min(100, 85 + attacker.get("accuracy", 0)
-                      + bonus - defender.get("evasion", 0)))
+                      + bonus + aim - defender.get("evasion", 0) - evade))
 
 
 def damage_for(attacker, defender, power):
@@ -227,7 +246,13 @@ def resolve_attack(attacker, defender, special=False, weapon=None, roll=0,
             attacker["en"] -= cost
     if mark_acted:
         attacker["acted"] = True
-    if roll >= max(5, hit_percent(attacker, defender, weapon) - hit_penalty):
+    chance = max(5, hit_percent(attacker, defender, weapon) - hit_penalty)
+    # Consume on a resolved legal strike, including misses; preview is read-only.
+    if attacker.get("skill") == "AIM":
+        attacker.pop("skill")
+    if defender.get("skill") == "EVA":
+        defender.pop("skill")
+    if roll >= chance:
         return 0
     power = weapon["power"] if weapon is not None else attacker["attack"] + (100 if special else 0)
     damage = damage_for(attacker, defender, power)

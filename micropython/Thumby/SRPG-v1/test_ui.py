@@ -87,7 +87,7 @@ class SRPGMenuTests(unittest.TestCase):
         game.draw_status_screen(unit)
         shown = {text for text, _x, _y in fake_display.text}
         self.assertEqual(shown, {"RV REAL S", "HP500/500", "EN 30/30",
-                                 "ARM 50", "MOB 24", "MOVE 3", "B:BK"})
+                                 "ARM50 MOV3", "HIT0 EVA8"})
         self.assertTrue(all(x + len(text) * 6 <= 72
                             for text, x, _y in fake_display.text))
 

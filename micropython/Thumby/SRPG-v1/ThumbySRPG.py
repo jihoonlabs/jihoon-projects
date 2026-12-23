@@ -18,7 +18,8 @@ from campaign import (ARMOR_STEP, CHECKPOINT_KEY, EN_STEP, EVADE_STEP, HIT_STEP,
                       stage_units, upgrade_accuracy, upgrade_armor, upgrade_en,
                       upgrade_evasion, upgrade_hp, checkpoint_data, valid_checkpoint)
 from rules import (BASE_MAX_HP, BASE_TILE, MAP_HEIGHT,
-                   MAP_WIDTH, MEDIUM, alive_units, can_target_weapon, can_use_weapon,
+                   MAP_WIDTH, MEDIUM, SKILLS, SKILL_BONUS, activate_skill, alive_units,
+                   can_use_skill, can_target_weapon, can_use_weapon,
                    damage_for, hit_percent, in_range, mission_result, reachable_tiles,
                    resolve_attack, resolve_base_attack, reset_turn, unit_at, uses_energy)
 
@@ -42,12 +43,13 @@ STATE_INTERMISSION = 10
 STATE_REACTION = 11
 STATE_COUNTER_WEAPON = 12
 STATE_NEW_CONFIRM = 13
+STATE_SKILL = 14
 
 REACTIONS = ("COUNTER", "GUARD", "EVADE")
 EVADE_PENALTY = 25
 
-COMMANDS = ("MOVE", "ATTACK", "STATUS", "END")
-COMMAND_LABELS = ("MOVE", "ATK", "STAT", "END")
+COMMANDS = ("MOVE", "ATTACK", "STATUS", "END", "SKILL")
+COMMAND_LABELS = ("MOVE", "ATK", "STAT", "END", "SKIL")
 
 mission_index = 0
 route_index = 0
@@ -80,6 +82,7 @@ camera_x = 0
 camera_y = 0
 selected_unit = None
 menu_index = 0
+skill_index = 0
 attack_target = None
 attack_is_special = False
 selected_weapon = None
@@ -174,16 +177,19 @@ def draw_status_screen(unit):
     display = thumby.display
     display.fill(0)
     draw_text(unit["id"] + " " + unit["kind"] + " " + "SML"[unit.get("size", MEDIUM)], 1, 0)
-    draw_text("HP" + str(unit["hp"]) + "/" + str(unit["max_hp"]), 1, 7)
+    draw_text("HP" + str(unit["hp"]) + "/" + str(unit["max_hp"]), 1, 8)
     if unit["max_en"]:
-        draw_text("EN " + str(unit["en"]) + "/" + str(unit["max_en"]), 1, 13)
+        draw_text("EN " + str(unit["en"]) + "/" + str(unit["max_en"]), 1, 16)
     else:
         rounds = "/".join(str(w["ammo"]) for w in unit["weapons"] if "ammo" in w)
-        draw_text("AMMO " + rounds, 1, 13)
-    draw_text("ARM " + str(unit["armor"]), 1, 19)
-    draw_text("MOB " + str(unit["mobility"]), 1, 25)
-    draw_text("MOVE " + str(unit["move"]), 1, 31)
-    draw_text("B:BK", 48, 31)
+        draw_text("AMMO " + rounds, 1, 16)
+    draw_text("ARM" + str(unit["armor"]) + " MOV" + str(unit["move"]), 1, 24)
+    # Show the actual accuracy/evasion values used by hit_percent, not
+    # legacy mobility statistics which never participate in that formula.
+    aim = SKILL_BONUS if unit.get("skill") == "AIM" else 0
+    evade = SKILL_BONUS if unit.get("skill") == "EVA" else 0
+    draw_text("HIT" + str(unit.get("accuracy",0)+aim) +
+              " EVA" + str(unit.get("evasion",0)+evade), 1, 32)
 
 
 MAP_GLYPHS = {
@@ -281,22 +287,29 @@ def draw_map():
     if state == STATE_STATUS:
         draw_status_screen(selected_unit)
         return
+    if state == STATE_SKILL:
+        draw_skill_menu()
+        return
     if state == STATE_COMMAND:
         # The command/status overlay is contextual and appears only after A.
-        overlay_x = 34
+        overlay_x = 35
         display.drawFilledRectangle(overlay_x, 0, SCREEN_W - overlay_x, SCREEN_H, 0)
-        display.drawRectangle(overlay_x, 0, SCREEN_W - overlay_x, SCREEN_H, 1)
-        draw_text(selected_unit["id"], overlay_x + 3, 1)
-        draw_text(str(selected_unit["hp"]), overlay_x + 14, 1)
+        display.drawLine(overlay_x,0,overlay_x,39,1)
+        display.drawFilledRectangle(0,0,overlay_x,16,0)
+        draw_text(selected_unit["id"], 1, 0)
+        draw_text(str(selected_unit["hp"]), 1, 8)
         for index, command in enumerate(COMMANDS):
-            y = 9 + index * 7
+            y = index * 8
             label = COMMAND_LABELS[index]
             if command == "MOVE" and (selected_unit["moved"] or selected_unit["move"] == 0):
                 label = "MOV-"
             if command == "ATTACK" and selected_unit["acted"]:
                 label = "ATK-"
+            if command == "SKILL":
+                label = selected_unit.get("skill", "") + "*" if selected_unit.get("skill") else (
+                    "SKIL" if can_use_skill(selected_unit) else "SKL-")
             if index == menu_index:
-                display.drawFilledRectangle(overlay_x + 1, y - 1, 28, 7, 1)
+                display.drawFilledRectangle(overlay_x + 1, y, 36, 8, 1)
                 draw_text(label, overlay_x + 3, y, 0)
             else:
                 draw_text(label, overlay_x + 2, y, 1)
@@ -962,8 +975,34 @@ def handle_map_input():
         state = STATE_MAP
 
 
+def draw_skill_menu():
+    display = thumby.display
+    display.fill(0)
+    draw_text(selected_unit["id"] + " 1/STAGE",1,0)
+    for i,skill in enumerate(SKILLS):
+        y = 8 + i*8
+        if i == skill_index:
+            display.drawFilledRectangle(0,y,72,8,1)
+        label = ("AIM HIT+", "EVA EVA+")[i] + str(SKILL_BONUS)
+        draw_text(label,1,y,0 if i==skill_index else 1)
+    draw_text("NEXT STRIKE",1,24)
+    draw_text("A:OK B:BACK",1,32)
+
+
+def handle_skill_input():
+    global state, skill_index
+    if thumby.buttonB.justPressed():
+        state = STATE_COMMAND
+    elif thumby.buttonU.justPressed() or thumby.buttonD.justPressed():
+        skill_index = (skill_index + 1) % len(SKILLS)
+    elif thumby.buttonA.justPressed():
+        activate_skill(selected_unit, SKILLS[skill_index])
+        state = STATE_COMMAND
+
+
+
 def handle_command_input():
-    global menu_index, state, message, cursor_x, cursor_y, selected_unit, weapon_index
+    global menu_index, state, message, cursor_x, cursor_y, selected_unit, weapon_index, skill_index
     if thumby.buttonU.justPressed():
         menu_index = (menu_index - 1) % len(COMMANDS)
     elif thumby.buttonD.justPressed():
@@ -982,6 +1021,9 @@ def handle_command_input():
             state = STATE_WEAPONS
         elif command == "STATUS":
             state = STATE_STATUS
+        elif command == "SKILL" and can_use_skill(selected_unit):
+            skill_index = 0
+            state = STATE_SKILL
         elif command == "END":
             selected_unit["acted"] = True
             selected_unit = None
@@ -1192,6 +1234,8 @@ def update():
         handle_command_input()
     elif state == STATE_WEAPONS:
         handle_weapon_input()
+    elif state == STATE_SKILL:
+        handle_skill_input()
     elif state == STATE_STATUS:
         if thumby.buttonA.justPressed() or thumby.buttonB.justPressed():
             state = STATE_COMMAND
