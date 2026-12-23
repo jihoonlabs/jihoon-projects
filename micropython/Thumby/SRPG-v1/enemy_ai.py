@@ -55,3 +55,17 @@ def plan_special_enemy(enemy, allies, units, terrain):
         targets = [u for u in allies if distance_to(destination, u) <= reach]
     target = min(targets, key=lambda u: distance_to(destination, u)) if targets else None
     return destination, target
+
+def plan_regular_enemy(enemy, allies, units, terrain):
+    """Close on an available ally, rather than marching blindly to the base."""
+    reached = reachable_tiles(enemy, units, terrain)
+    reach = enemy["range"]
+    def score(tile):
+        distance = min(distance_to(tile, u) for u in allies)
+        if distance <= reach:
+            return 0, reached[tile], distance
+        return 1, distance, reached[tile]
+    destination = min(reached, key=score)
+    targets = [u for u in allies if distance_to(destination, u) <= reach]
+    target = min(targets, key=lambda u: distance_to(destination,u)) if targets else None
+    return destination, target

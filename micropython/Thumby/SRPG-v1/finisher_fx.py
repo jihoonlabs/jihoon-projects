@@ -176,7 +176,7 @@ def draw_finisher_fx(display, effect, tick, attacker_x):
         display.drawRectangle(38 - radius, 16 - radius,
                               2 * radius + 1, 2 * radius + 1, 0)
         display.drawLine(38 - radius - 2, 16, 38 + radius + 2, 16, 0)
-        display.drawLine(38, 14 - radius, 38, 18 + radius, 0)
+        display.drawLine(38, max(8,14 - radius), 38, 18 + radius, 0)
     else:
         return False
     return True

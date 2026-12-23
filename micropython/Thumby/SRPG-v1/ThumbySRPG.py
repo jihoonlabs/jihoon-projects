@@ -5,9 +5,9 @@ from random import getrandbits
 import thumby
 import assets
 
-from enemy_ai import ARTILLERY, SCOUT, plan_special_enemy
+from enemy_ai import ARTILLERY, BOSS, SCOUT, plan_regular_enemy, plan_special_enemy
 from finisher_fx import (draw_finisher_fx, draw_finisher_ready, action_ticks,
-                         draw_infantry_impact, draw_infantry_miss, kite_action_offset)
+                         draw_infantry_impact, draw_infantry_miss, kite_action_offset, draw_flash)
 
 from assets import (ENEMY_BATTLE, ENEMY_ICON, REAL_BATTLE, REAL_CUTIN,
                     REAL_ICON, SHIP_BATTLE, SHIP_CUTIN, SHIP_ICON,
@@ -20,7 +20,7 @@ from campaign import (ARMOR_STEP, CHECKPOINT_KEY, EN_STEP, EVADE_STEP, HIT_STEP,
 from rules import (BASE_MAX_HP, BASE_TILE, MAP_HEIGHT,
                    MAP_WIDTH, MEDIUM, SKILLS, SKILL_BONUS, activate_skill, alive_units,
                    can_use_skill, can_target_weapon, can_use_weapon,
-                   damage_for, hit_percent, in_range, mission_result, reachable_tiles,
+                   damage_for, find_ship, hit_percent, in_range, mission_result, reachable_tiles,
                    resolve_attack, resolve_base_attack, reset_turn, unit_at, uses_energy)
 
 SCREEN_W = 72
@@ -44,6 +44,8 @@ STATE_REACTION = 11
 STATE_COUNTER_WEAPON = 12
 STATE_NEW_CONFIRM = 13
 STATE_SKILL = 14
+STATE_TURN_MENU = 15
+STATE_END_CONFIRM = 16
 
 REACTIONS = ("COUNTER", "GUARD", "EVADE")
 EVADE_PENALTY = 25
@@ -53,6 +55,8 @@ COMMAND_LABELS = ("MOVE", "ATK", "STAT", "END", "SKIL")
 
 mission_index = 0
 route_index = 0
+turn_number = 1
+turn_menu_index = 0
 hp_levels = {}
 deployed_hp_levels = {}
 en_levels = {}
@@ -461,8 +465,7 @@ def draw_battle_units(attacker, defender, impact=False):
         elif t < 5:
             dx += 2
     landed = attack_damage > 0
-    if not impact or melee or not landed:
-        draw_combat_mech(display, attacker, ax, ay, pose=pose, weapon=attack_weapon)
+    draw_combat_mech(display, attacker, ax, ay, pose=pose, weapon=attack_weapon)
     if attack_phase != 5 or melee:
         if defender["hp"] > 0:
             draw_combat_mech(display, defender, dx,dy,facing=-1,
@@ -478,8 +481,15 @@ def draw_battle_units(attacker, defender, impact=False):
     if attack_phase == 2:
         if not draw_finisher_fx(display,effect,t,ax):
             if melee and t >= 5:
-                display.drawLine(ax+11,22,ax+21,11,0)
-                display.drawLine(ax+13,23,ax+22,12,0)
+                if attack_weapon["style"] == "fist":
+                    # A short straight punch with a separate impact burst.
+                    end=min(54,ax+20)
+                    display.drawLine(ax+10,15,end,15,0)
+                    display.drawLine(ax+12,19,end,19,0)
+                    draw_flash(display,end,17)
+                else:
+                    display.drawLine(ax+11,22,ax+21,11,0)
+                    display.drawLine(ax+13,23,ax+22,12,0)
             elif not melee:
                 end = min(54,20+t*5)
                 if attack_weapon and attack_weapon["style"] == "beam":
@@ -673,8 +683,17 @@ def start_attack(weapon):
 def combat_weapons(unit):
     if unit.get("weapons"):
         return unit["weapons"]
-    return [{"name":"ENEMY SHOT","short":"SHOT","power":unit["attack"],
-             "range":unit["range"],"style":"shot"}]
+    # Role-specific presentation only: attack, range and hit rules are unchanged.
+    name, short, style, effect = ("ENEMY SHOT","SHOT","shot",None)
+    role=unit.get("role")
+    if role == SCOUT:
+        name,short,style,effect = ("DIVE","DIVE","fist","RAM")
+    elif role == ARTILLERY:
+        name,short,style,effect = ("CANNON","CANN","beam","CANNON")
+    elif role == BOSS:
+        name,short,style,effect = ("PULSE","PULS","beam","FLARE")
+    return [{"name":name,"short":short,"power":unit["attack"],
+             "range":unit["range"],"style":style,"effect":effect}]
 
 
 def legal_counters(defender, attacker):
@@ -743,7 +762,7 @@ def finish_attack():
     global exchange_leg, counter_weapon, counter_options, enemy_index, base_hp
     global reaction_choice
     # Ship HP is authoritative, including counterattacks.
-    ship = next((u for u in units if u["kind"] == "SHIP"),None)
+    ship = find_ship(units)
     if ship is not None:
         base_hp = ship["hp"]
     if (exchange_leg in (0,1) and counter_weapon is not None
@@ -903,7 +922,7 @@ def handle_reaction_input():
 
 
 def enemies_turn():
-    global base_hp, enemy_index, state
+    global base_hp, enemy_index, state, turn_number
     if enemy_index is None:
         enemy_index = 0
     while enemy_index < len(units):
@@ -915,30 +934,16 @@ def enemies_turn():
         if not allies:
             break
         special = enemy.get("role") in (SCOUT, ARTILLERY)
-        if special:
-            destination, target = plan_special_enemy(enemy, allies, units, terrain)
-            enemy["x"], enemy["y"] = destination
-        else:
-            def distance(ally):
-                return abs(ally["x"] - enemy["x"]) + abs(ally["y"] - enemy["y"])
-            target = min(allies, key=distance)
-            if not in_range(enemy, target):
-                reached = reachable_tiles(enemy, units, terrain)
-                destinations = [point for point in reached
-                                if point != (enemy["x"], enemy["y"]) and point != BASE_TILE]
-                if destinations:
-                    destination = min(destinations, key=lambda point: abs(point[0] - BASE_TILE[0]) + abs(point[1] - BASE_TILE[1]))
-                    enemy["x"], enemy["y"] = destination
-                target = min(allies, key=distance)
-            if not in_range(enemy, target):
-                target = None
+        planner = plan_special_enemy if special else plan_regular_enemy
+        destination, target = planner(enemy, allies, units, terrain)
+        enemy["x"], enemy["y"] = destination
         if target is not None:
             open_kite_reaction(enemy, target)
             return
         elif not special and (abs(enemy["x"] - BASE_TILE[0]) + abs(enemy["y"] - BASE_TILE[1])
                               <= enemy["range"]):
             base_hp = resolve_base_attack(enemy, base_hp)
-            ship = next((unit for unit in units if unit["kind"] == "SHIP"), None)
+            ship = find_ship(units)
             if ship is not None:
                 ship["hp"] = base_hp
             if show_mission_result():
@@ -947,6 +952,7 @@ def enemies_turn():
     enemy_index = None
     reset_turn(units)
     if not show_mission_result():
+        turn_number += 1
         state = STATE_MAP
 
 
@@ -955,7 +961,7 @@ def all_allies_acted():
 
 
 def handle_map_input():
-    global selected_unit, state, message
+    global selected_unit, state, message, menu_index, turn_menu_index
     if thumby.buttonU.justPressed():
         move_cursor(0, -1)
     elif thumby.buttonD.justPressed():
@@ -968,11 +974,77 @@ def handle_map_input():
         unit = unit_at(units, cursor_x, cursor_y)
         if unit is not None and unit["team"] == "ally" and not unit["acted"]:
             selected_unit = unit
+            menu_index = 0
             state = STATE_COMMAND
             message = "COMMAND"
-    if thumby.buttonB.justPressed() and selected_unit is not None:
-        selected_unit = None
+    elif thumby.buttonB.justPressed():
+        if selected_unit is not None:
+            selected_unit = None
+            state = STATE_MAP
+        else:
+            turn_menu_index = 0
+            state = STATE_TURN_MENU
+
+
+def ready_allies():
+    return [u for u in alive_units(units,"ally") if not u["acted"]]
+
+
+def focus_next_ready():
+    global cursor_x, cursor_y
+    ready = ready_allies()
+    if not ready:
+        return False
+    current = unit_at(units,cursor_x,cursor_y)
+    if current in ready:
+        target = ready[(ready.index(current)+1)%len(ready)]
+    else:
+        target = min(ready,key=lambda u: abs(u["x"]-cursor_x)+abs(u["y"]-cursor_y))
+    cursor_x, cursor_y = target["x"],target["y"]
+    return True
+
+
+def draw_turn_menu():
+    display = thumby.display
+    display.fill(0)
+    if state == STATE_END_CONFIRM:
+        draw_text("END TURN?",1,0)
+        draw_text(str(len(ready_allies()))+" UNUSED",1,10)
+        draw_text("ENEMY PHASE",1,20)
+        draw_text("A:YES B:NO",1,32)
+        return
+    draw_text("MAP "+str(mission_index+1)+" T"+str(turn_number),1,0)
+    draw_text(stage_title(mission_index,ROUTES[route_index]),1,8)
+    draw_text("READY "+str(len(ready_allies()))+"/"+str(len(alive_units(units,"ally"))),1,16)
+    for i,label in enumerate(("NEXT READY","END TURN")):
+        y=24+i*8
+        if i==turn_menu_index:
+            display.drawFilledRectangle(0,y,72,8,1)
+        draw_text(label,1,y,0 if i==turn_menu_index else 1)
+
+
+def handle_turn_menu():
+    global state, turn_menu_index, selected_unit
+    if state == STATE_END_CONFIRM:
+        if thumby.buttonB.justPressed():
+            state = STATE_TURN_MENU
+        elif thumby.buttonA.justPressed():
+            # Unused mobile allies may still counter: acted is unrelated to reactions.
+            for u in ready_allies():
+                u["acted"] = True
+            selected_unit = None
+            enemies_turn()
+        return
+    if thumby.buttonB.justPressed():
         state = STATE_MAP
+    elif thumby.buttonU.justPressed() or thumby.buttonD.justPressed():
+        turn_menu_index = 1-turn_menu_index
+    elif thumby.buttonA.justPressed():
+        if turn_menu_index == 0:
+            if focus_next_ready():
+                state = STATE_MAP
+        else:
+            state = STATE_END_CONFIRM
 
 
 def draw_skill_menu():
@@ -1145,12 +1217,14 @@ def begin_new_campaign():
 
 
 def start_mission(index):
-    global mission_index, units, terrain, cursor_x, cursor_y, camera_x, camera_y
+    global mission_index, units, terrain, cursor_x, cursor_y, camera_x, camera_y, turn_number, turn_menu_index
     global selected_unit, menu_index, attack_target, attack_is_special
     global selected_weapon, attack_weapon, weapon_index, attack_damage
     global attack_timer, attack_phase, message, base_hp, state
     global enemy_index, exchange_leg, reaction_choice, counter_options, counter_weapon
     mission_index = index
+    turn_number = 1
+    turn_menu_index = 0
     route = ROUTES[route_index]
     terrain = stage_terrain(index, route)
     units = stage_units(index, hp_levels, route, en_levels, armor_levels,
@@ -1158,7 +1232,7 @@ def start_mission(index):
     for _, _, _, purchased, deployed, _ in UPGRADE_OPTIONS:
         deployed.clear()
         deployed.update(purchased)
-    base_hp = next(unit["hp"] for unit in units if unit["kind"] == "SHIP")
+    base_hp = find_ship(units)["hp"]
     cursor_x, cursor_y = units[0]["x"], units[0]["y"]
     camera_x = camera_y = menu_index = weapon_index = 0
     selected_unit = attack_target = selected_weapon = attack_weapon = None
@@ -1230,6 +1304,8 @@ def update():
             begin_new_campaign()
     elif state == STATE_MAP:
         handle_map_input()
+    elif state in (STATE_TURN_MENU, STATE_END_CONFIRM):
+        handle_turn_menu()
     elif state == STATE_COMMAND:
         handle_command_input()
     elif state == STATE_WEAPONS:
@@ -1281,6 +1357,8 @@ def render():
         draw_text("NEW GAME?",9,6)
         draw_text("REPLACE SAVE",0,16)
         draw_text("A:YES B:NO",6,29)
+    elif state in (STATE_TURN_MENU, STATE_END_CONFIRM):
+        draw_turn_menu()
     elif state == STATE_ATTACK:
         draw_attack()
     elif state in (STATE_REACTION, STATE_COUNTER_WEAPON):

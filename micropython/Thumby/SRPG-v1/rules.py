@@ -268,10 +268,18 @@ def resolve_base_attack(attacker, base_hp):
     return max(0, base_hp - damage)
 
 
+def find_ship(units):
+    # The pinned RP2040 MicroPython supports next(iterator), not next(iterator, default).
+    for unit in units:
+        if unit["kind"] == "SHIP":
+            return unit
+    return None
+
+
 def mission_result(units, base_hp=BASE_MAX_HP):
     mobile_allies = [unit for unit in alive_units(units, "ally")
                      if unit["kind"] != "SHIP"]
-    ship = next((unit for unit in units if unit["kind"] == "SHIP"), None)
+    ship = find_ship(units)
     if base_hp <= 0 or (ship is not None and ship["hp"] <= 0) or not mobile_allies:
         return "defeat"
     if not alive_units(units, "enemy"):

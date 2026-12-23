@@ -76,6 +76,37 @@ class BattlePolishTests(unittest.TestCase):
                                         result="MISS" if damage==0 else "-195"
                                         self.assertIn((result,3,34),display.text)
 
+
+    def test_all_mech_and_enemy_action_frames_fit_native_panel(self):
+        game.start_mission(7)
+        units=game.units
+        ally=next(u for u in units if u["id"]=="RK")
+        foe=next(u for u in units if u["team"]=="enemy")
+        display=BoundedDisplay()
+        with patch.object(game.thumby,"display",display):
+            for attacker in units:
+                defender=foe if attacker["team"]=="ally" else ally
+                for weapon in game.combat_weapons(attacker):
+                    game.queue_attack(attacker,defender,weapon)
+                    frames=action_ticks(weapon.get("effect"))
+                    for phase,n in ((2,frames),(3,12)):
+                        game.attack_phase=phase
+                        for damage in (0,150):
+                            game.attack_damage=damage
+                            for tick in range(n):
+                                game.attack_timer=tick
+                                with self.subTest(unit=attacker["id"],weapon=weapon["name"],phase=phase,tick=tick,damage=damage):
+                                    game.draw_attack()
+    def test_enemy_roles_differ_visually_not_in_power_or_range(self):
+        game.start_mission(7)
+        by_role={u.get("role"):u for u in game.units if u["team"]=="enemy"}
+        self.assertEqual({role: game.combat_weapons(u)[0]["effect"] for role,u in by_role.items()},
+                         {"scout":"RAM",None:None,"artillery":"CANNON","boss":"FLARE"})
+        for u in by_role.values():
+            w=game.combat_weapons(u)[0]
+            self.assertEqual((w["power"],w["range"]),(u["attack"],u["range"]))
+            self.assertFalse(w.get("finisher"))
+
     def test_infantry_hits_and_misses_have_distinct_mark_patterns(self):
         display=BoundedDisplay()
         for draw in (draw_infantry_impact,draw_infantry_miss):

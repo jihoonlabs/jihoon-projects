@@ -1,7 +1,7 @@
 import unittest
 
 from campaign import ROUTES, STAGE_COUNT, stage_units
-from enemy_ai import ARTILLERY, SCOUT, distance_to, place_roles, plan_special_enemy
+from enemy_ai import ARTILLERY, SCOUT, distance_to, place_roles, plan_special_enemy, plan_regular_enemy
 from rules import MAP_HEIGHT, MAP_WIDTH, create_units, reachable_tiles
 from test_ui import game
 
@@ -88,6 +88,31 @@ class EnemyRoleTests(unittest.TestCase):
         finally:
             game.route_index = 0
             game.start_mission(0)
+
+    def test_regular_enemy_closes_toward_reachable_target_not_the_base(self):
+        units=create_units()
+        ally=units[0]
+        ship=next(u for u in units if u["id"]=="SH")
+        enemy=next(u for u in units if u["team"]=="enemy")
+        ally.update(x=11,y=8)
+        enemy.update(x=8,y=8,move=2,range=1)
+        destination,target=plan_regular_enemy(enemy,[ally,ship],[enemy,ally,ship],FLOOR)
+        self.assertEqual(destination,(10,8))
+        self.assertIs(target,ally)
+        enemy.update(x=10,y=8)
+        self.assertEqual(plan_regular_enemy(enemy,[ally,ship],[enemy,ally,ship],FLOOR),((10,8),ally))
+
+    def test_regular_enemy_follows_passable_tiles_around_obstacle(self):
+        units=create_units()
+        ally=units[0]
+        enemy=next(u for u in units if u["team"]=="enemy")
+        ally.update(x=5,y=2);enemy.update(x=2,y=2,move=4,range=1)
+        terrain=list(FLOOR)
+        terrain[2]="...#..........."
+        destination,target=plan_regular_enemy(enemy,[ally],[enemy,ally],terrain)
+        self.assertIn(destination,reachable_tiles(enemy,[enemy,ally],terrain))
+        self.assertIs(target,ally)
+        self.assertEqual(distance_to(destination,ally),1)
 
     def test_roles_appear_in_both_routes_without_replacing_grunts(self):
         for route in ROUTES:
