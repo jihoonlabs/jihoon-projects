@@ -61,7 +61,7 @@ class EnergyTests(unittest.TestCase):
         self.press("A")
         self.assertEqual((game.state, game.en_levels), (game.STATE_TITLE, {}))
 
-    def test_en_cap_is_per_mech_and_ship_cannot_upgrade_en(self):
+    def test_en_cap_is_per_mech_and_ship_support_uses_en(self):
         levels = {}
         units = stage_units(0, {})
         first, second = units[:2]
@@ -71,7 +71,9 @@ class EnergyTests(unittest.TestCase):
             self.assertTrue(upgrade_en(levels, second))
         self.assertFalse(upgrade_en(levels, first))
         self.assertFalse(upgrade_en(levels, second))
-        self.assertFalse(upgrade_en(levels, ship))
+        self.assertTrue(upgrade_en(levels, ship))
+        self.assertEqual(next(u for u in stage_units(0,{},energy_levels=levels)
+                              if u["kind"]=="SHIP")["en"],63)
 
     def prep_weapon(self):
         unit = game.units[0]

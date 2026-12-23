@@ -18,10 +18,10 @@ from campaign import (ARMOR_STEP, CHECKPOINT_KEY, EN_STEP, EVADE_STEP, HIT_STEP,
                       stage_units, upgrade_accuracy, upgrade_armor, upgrade_en,
                       upgrade_evasion, upgrade_hp, checkpoint_data, valid_checkpoint)
 from rules import (BASE_MAX_HP, BASE_TILE, MAP_HEIGHT,
-                   MAP_WIDTH, MEDIUM, SKILLS, SKILL_BONUS, activate_skill, alive_units, attack_target_error, attackable_count_from,
+                   MAP_WIDTH, MEDIUM, SKILLS, SKILL_BONUS, SUPPORT_EN_COST, activate_skill, apply_support, alive_units, attack_target_error, attackable_count_from,
                    can_use_skill, can_target_weapon, can_use_weapon, commit_move, preview_move, undo_move,
                    damage_for, find_ship, hit_percent, in_range, mission_result, reachable_tiles,
-                   resolve_attack, resolve_base_attack, reset_turn, terrain_armor, terrain_evasion, threat_tile_mask, unit_at, uses_energy)
+                   resolve_attack, resolve_base_attack, reset_turn, support_preview, terrain_armor, terrain_evasion, threat_tile_mask, unit_at, uses_energy)
 
 SCREEN_W = 72
 SCREEN_H = 40
@@ -48,6 +48,7 @@ STATE_TURN_MENU = 15
 STATE_END_CONFIRM = 16
 STATE_INSPECT = 17
 STATE_INSPECT_RANGE = 18
+STATE_SUPPORT = 19
 ENEMY_ROLE_LABELS = {SCOUT: "SCOUT", ARTILLERY: "ART", BOSS: "BOSS"}
 
 REACTIONS = ("COUNTER", "GUARD", "EVADE")
@@ -320,6 +321,8 @@ def draw_map():
                     elif attack_target_error(selected_unit,unit,selected_weapon) is None:
                         # Only legal enemy targets get the short underline.
                         display.drawLine(x+1,y+7,x+6,y+7,1)
+            elif state == STATE_SUPPORT and support_preview(selected_unit,unit) is not None:
+                display.drawLine(x+1,y+7,x+6,y+7,1)
             elif state == STATE_INSPECT_RANGE and inspect_mask[wy*MAP_WIDTH+wx]:
                 # Solid marks mean current range; two dots mean move-only.
                 # Both stay below the nameplate.
@@ -360,8 +363,11 @@ def draw_map():
             if command == "ATTACK" and selected_unit["acted"]:
                 label = "ATK-"
             if command == "SKILL":
-                label = selected_unit.get("skill", "") + "*" if selected_unit.get("skill") else (
-                    "SKIL" if can_use_skill(selected_unit) else "SKL-")
+                if selected_unit["kind"] == "SHIP":
+                    label = "SUPP" if selected_unit["en"] >= SUPPORT_EN_COST else "SUP-"
+                else:
+                    label = selected_unit.get("skill", "") + "*" if selected_unit.get("skill") else (
+                        "SKIL" if can_use_skill(selected_unit) else "SKL-")
             if index == menu_index:
                 display.drawFilledRectangle(overlay_x + 1, y, 36, 8, 1)
                 draw_text(label, overlay_x + 3, y, 0)
@@ -383,6 +389,22 @@ def draw_map():
         draw_text(inspect_unit["id"]+label,0,y)
     elif state == STATE_MOVE:
         draw_move_forecast(selected_unit,movement_tiles,cy)
+    elif state == STATE_SUPPORT:
+        draw_support_forecast(cy)
+
+
+def draw_support_forecast(cursor_screen_y):
+    y = 24 if cursor_screen_y < 16 else 0
+    thumby.display.drawFilledRectangle(0,y,72,16,0)
+    target = unit_at(units,cursor_x,cursor_y)
+    preview = support_preview(selected_unit,target)
+    if preview is None:
+        draw_text("EN LOW" if selected_unit["en"] < SUPPORT_EN_COST else "NO SUPPLY",1,y)
+        draw_text("B:BACK",1,y+8)
+        return
+    hp,en,ammo = preview
+    draw_text(target["id"]+" HP+"+str(hp),1,y)
+    draw_text("EN+"+str(en)+" A+"+str(ammo),1,y+8)
 
 
 def draw_move_forecast(unit, reachable, cursor_screen_y):
@@ -1218,12 +1240,36 @@ def handle_command_input():
             state = STATE_WEAPONS
         elif command == "STATUS":
             state = STATE_STATUS
+        elif command == "SKILL" and selected_unit["kind"] == "SHIP":
+            cursor_x,cursor_y = selected_unit["x"],selected_unit["y"]
+            for target in units:
+                if support_preview(selected_unit,target) is not None:
+                    cursor_x,cursor_y = target["x"],target["y"]
+                    break
+            state = STATE_SUPPORT
         elif command == "SKILL" and can_use_skill(selected_unit):
             skill_index = 0
             state = STATE_SKILL
         elif command == "END":
             commit_move(selected_unit)
             selected_unit["acted"] = True
+            selected_unit = None
+            state = STATE_MAP
+            if all_allies_acted():
+                enemies_turn()
+
+
+def handle_support_input():
+    global state, selected_unit, cursor_x, cursor_y
+    if thumby.buttonU.justPressed(): move_cursor(0,-1)
+    elif thumby.buttonD.justPressed(): move_cursor(0,1)
+    elif thumby.buttonL.justPressed(): move_cursor(-1,0)
+    elif thumby.buttonR.justPressed(): move_cursor(1,0)
+    if thumby.buttonB.justPressed():
+        cursor_x,cursor_y = selected_unit["x"],selected_unit["y"]
+        state = STATE_COMMAND
+    elif thumby.buttonA.justPressed():
+        if apply_support(selected_unit,unit_at(units,cursor_x,cursor_y)):
             selected_unit = None
             state = STATE_MAP
             if all_allies_acted():
@@ -1458,6 +1504,8 @@ def update():
         handle_move_input()
     elif state == STATE_TARGET:
         handle_target_input()
+    elif state == STATE_SUPPORT:
+        handle_support_input()
     elif state in (STATE_REACTION, STATE_COUNTER_WEAPON):
         handle_reaction_input()
     elif state == STATE_ATTACK:

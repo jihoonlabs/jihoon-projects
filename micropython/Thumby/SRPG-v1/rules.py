@@ -10,6 +10,9 @@ SKILLS = ("AIM", "EVA")
 SKILL_BONUS = 20
 COVER_ARMOR = 30
 COVER_EVADE = -5
+SUPPORT_EN_COST = 8
+SUPPORT_HP = 120
+SUPPORT_EN = 10
 MECH_SIZES = {
     "RV": SMALL, "RZ": MEDIUM, "RF": LARGE, "RK": SMALL,
     "SG": LARGE, "SM": MEDIUM, "ST": SMALL, "SB": SMALL,
@@ -109,6 +112,9 @@ def create_units():
         elif unit_id == "SX":
             hp, move, evasion, armor, en = 750, 2, 0, 120, 45
             weapons[-1]["en_cost"] = 20
+        for weapon in weapons:
+            if "ammo" in weapon:
+                weapon["max_ammo"] = weapon["ammo"]
         allies.append({"id": unit_id, "team": "ally", "kind": kind,
                        "x": x, "y": y, "size": MECH_SIZES[unit_id], "hp": hp, "max_hp": hp,
                        "en": en, "max_en": en, "armor": armor,
@@ -273,8 +279,36 @@ def attackable_count_from(unit, x, y, units):
 
 
 
+def support_preview(ship, target):
+    """Return replenishment amounts, or None if support is not legal/useful."""
+    if (ship["kind"] != "SHIP" or ship["team"] != "ally" or ship["hp"] <= 0
+            or ship["acted"] or ship["en"] < SUPPORT_EN_COST or target is None
+            or target is ship or target["team"] != "ally" or target["hp"] <= 0
+            or abs(ship["x"]-target["x"])+abs(ship["y"]-target["y"]) != 1):
+        return None
+    hp = min(SUPPORT_HP, max(0, target["max_hp"]-target["hp"]))
+    en = min(SUPPORT_EN, max(0, target["max_en"]-target["en"]))
+    ammo = sum(1 for w in target["weapons"] if "max_ammo" in w and w["ammo"] < w["max_ammo"])
+    return (hp,en,ammo) if hp or en or ammo else None
+
+
+def apply_support(ship, target):
+    preview = support_preview(ship, target)
+    if preview is None:
+        return False
+    hp,en,_ = preview
+    target["hp"] += hp
+    target["en"] += en
+    for weapon in target["weapons"]:
+        if "max_ammo" in weapon and weapon["ammo"] < weapon["max_ammo"]:
+            weapon["ammo"] += 1
+    ship["en"] -= SUPPORT_EN_COST
+    ship["acted"] = True
+    return True
+
+
 def uses_energy(unit):
-    return any(weapon.get("en_cost", 0) for weapon in unit.get("weapons", ()))
+    return unit["kind"] == "SHIP" or any(weapon.get("en_cost", 0) for weapon in unit.get("weapons", ()))
 
 
 def can_use_skill(unit):
