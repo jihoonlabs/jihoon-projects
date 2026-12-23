@@ -186,6 +186,21 @@ def reachable_tiles(unit, units, terrain=MAP_TERRAIN):
     return reached
 
 
+def threat_tile_mask(enemy, units, terrain=MAP_TERRAIN, after_move=False):
+    """A bounded 150-byte map of possible firing cells, not a prediction of AI choice."""
+    mask = bytearray(MAP_WIDTH * MAP_HEIGHT)
+    origins = reachable_tiles(enemy, units, terrain) if after_move else ((enemy["x"], enemy["y"]),)
+    reach = enemy["range"]
+    for ox, oy in origins:
+        for y in range(max(0, oy-reach), min(MAP_HEIGHT, oy+reach+1)):
+            width = reach - abs(y-oy)
+            for x in range(max(0, ox-width), min(MAP_WIDTH, ox+width+1)):
+                if x != ox or y != oy:
+                    mask[y*MAP_WIDTH+x] = 1
+    return mask
+
+
+
 def in_range(attacker, defender, weapon=None):
     distance = abs(attacker["x"] - defender["x"]) + abs(attacker["y"] - defender["y"])
     weapon_range = weapon["range"] if weapon is not None else attacker["range"]

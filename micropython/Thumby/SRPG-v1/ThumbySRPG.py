@@ -21,7 +21,7 @@ from rules import (BASE_MAX_HP, BASE_TILE, MAP_HEIGHT,
                    MAP_WIDTH, MEDIUM, SKILLS, SKILL_BONUS, activate_skill, alive_units,
                    can_use_skill, can_target_weapon, can_use_weapon,
                    damage_for, find_ship, hit_percent, in_range, mission_result, reachable_tiles,
-                   resolve_attack, resolve_base_attack, reset_turn, unit_at, uses_energy)
+                   resolve_attack, resolve_base_attack, reset_turn, threat_tile_mask, unit_at, uses_energy)
 
 SCREEN_W = 72
 SCREEN_H = 40
@@ -46,6 +46,9 @@ STATE_NEW_CONFIRM = 13
 STATE_SKILL = 14
 STATE_TURN_MENU = 15
 STATE_END_CONFIRM = 16
+STATE_INSPECT = 17
+STATE_INSPECT_RANGE = 18
+ENEMY_ROLE_LABELS = {SCOUT: "SCOUT", ARTILLERY: "ART", BOSS: "BOSS"}
 
 REACTIONS = ("COUNTER", "GUARD", "EVADE")
 EVADE_PENALTY = 25
@@ -85,6 +88,11 @@ cursor_y = 2
 camera_x = 0
 camera_y = 0
 selected_unit = None
+inspect_unit = None
+inspect_after_move = False
+inspect_mask = None
+inspect_now_mask = None
+inspect_move_mask = None
 menu_index = 0
 skill_index = 0
 attack_target = None
@@ -246,6 +254,12 @@ def draw_unit_token(display, x, y, unit):
 
 def draw_map():
     display = thumby.display
+    if state == STATE_INSPECT:
+        if inspect_unit["team"] == "enemy":
+            draw_enemy_status(inspect_unit)
+        else:
+            draw_status_screen(inspect_unit)
+        return
     display.fill(0)
     update_camera()
     movement_tiles = (reachable_tiles(selected_unit, units, terrain)
@@ -281,6 +295,14 @@ def draw_map():
                         <= weapon_range):
                     display.setPixel(x + 2, y + 7, 1)
                     display.setPixel(x + 5, y + 7, 1)
+            elif state == STATE_INSPECT_RANGE and inspect_mask[wy*MAP_WIDTH+wx]:
+                # Solid marks mean current range; two dots mean move-only.
+                # Both stay below the nameplate.
+                if inspect_now_mask[wy*MAP_WIDTH+wx]:
+                    display.drawLine(x+1,y+7,x+5,y+7,1)
+                else:
+                    display.setPixel(x+1,y+7,1)
+                    display.setPixel(x+4,y+7,1)
     cx = (cursor_x - camera_x) * TILE
     cy = (cursor_y - camera_y) * TILE
     # Cursor uses the bottom row, never overwriting the unit's name.
@@ -325,6 +347,11 @@ def draw_map():
             draw_text("TARGET", 1, 1)
             draw_text(message[:4], 1, 8)
             draw_text("A:OK B:BK", 1, 34)
+    elif state == STATE_INSPECT_RANGE:
+        y = 32 if cy < 16 else 0
+        display.drawFilledRectangle(0,y,72,8,0)
+        label = " MOV A:NOW" if inspect_after_move else " NOW A:MOV"
+        draw_text(inspect_unit["id"]+label,0,y)
     elif state == STATE_MOVE:
         draw_text("MOVE", 1, 1)
         draw_text(message[:4], 1, 8)
@@ -961,7 +988,7 @@ def all_allies_acted():
 
 
 def handle_map_input():
-    global selected_unit, state, message, menu_index, turn_menu_index
+    global selected_unit, state, message, menu_index, turn_menu_index, inspect_unit
     if thumby.buttonU.justPressed():
         move_cursor(0, -1)
     elif thumby.buttonD.justPressed():
@@ -977,6 +1004,10 @@ def handle_map_input():
             menu_index = 0
             state = STATE_COMMAND
             message = "COMMAND"
+        elif unit is not None:
+            selected_unit = None
+            inspect_unit = unit
+            state = STATE_INSPECT
     elif thumby.buttonB.justPressed():
         if selected_unit is not None:
             selected_unit = None
@@ -984,6 +1015,56 @@ def handle_map_input():
         else:
             turn_menu_index = 0
             state = STATE_TURN_MENU
+
+
+def draw_enemy_status(unit):
+    display=thumby.display
+    display.fill(0)
+    role = ENEMY_ROLE_LABELS.get(unit.get("role"),"GRUNT")
+    size = "SML"[unit.get("size",MEDIUM)] + ("A" if unit.get("airborne",False) else "")
+    draw_text(unit["id"]+" "+role+" "+size,1,0)
+    draw_text("HP"+str(unit["hp"])+"/"+str(unit["max_hp"]),1,8)
+    draw_text("ARM"+str(unit["armor"])+" EVA"+str(unit.get("evasion",0)),1,16)
+    draw_text("M"+str(unit["move"])+" R"+str(unit["range"])+" P"+str(unit["attack"]),1,24)
+    draw_text("A:RNG B:BK",1,32)
+
+
+def show_inspect_range(after_move=False):
+    global state, inspect_mask, inspect_after_move, inspect_now_mask, inspect_move_mask
+    inspect_after_move=after_move
+    # Both masks are cached only while this read-only inspection is open.
+    if inspect_now_mask is None:
+        inspect_now_mask=threat_tile_mask(inspect_unit,units,terrain,False)
+    if after_move and inspect_move_mask is None:
+        inspect_move_mask=threat_tile_mask(inspect_unit,units,terrain,True)
+    inspect_mask=inspect_move_mask if after_move else inspect_now_mask
+    state=STATE_INSPECT_RANGE
+
+
+def handle_inspect_input():
+    global state, inspect_unit, inspect_mask, inspect_now_mask, inspect_move_mask, cursor_x, cursor_y
+    if state == STATE_INSPECT:
+        if thumby.buttonB.justPressed() or (inspect_unit["team"]=="ally" and thumby.buttonA.justPressed()):
+            inspect_unit=inspect_mask=inspect_now_mask=inspect_move_mask=None
+            state=STATE_MAP
+        elif thumby.buttonA.justPressed():
+            show_inspect_range()
+        return
+    if thumby.buttonB.justPressed():
+        cursor_x,cursor_y=inspect_unit["x"],inspect_unit["y"]
+        inspect_mask=inspect_now_mask=inspect_move_mask=None
+        state=STATE_INSPECT
+    elif thumby.buttonA.justPressed():
+        show_inspect_range(not inspect_after_move)
+    elif thumby.buttonU.justPressed():
+        move_cursor(0,-1)
+    elif thumby.buttonD.justPressed():
+        move_cursor(0,1)
+    elif thumby.buttonL.justPressed():
+        move_cursor(-1,0)
+    elif thumby.buttonR.justPressed():
+        move_cursor(1,0)
+
 
 
 def ready_allies():
@@ -1219,6 +1300,7 @@ def begin_new_campaign():
 def start_mission(index):
     global mission_index, units, terrain, cursor_x, cursor_y, camera_x, camera_y, turn_number, turn_menu_index
     global selected_unit, menu_index, attack_target, attack_is_special
+    global inspect_unit, inspect_mask, inspect_now_mask, inspect_move_mask, inspect_after_move
     global selected_weapon, attack_weapon, weapon_index, attack_damage
     global attack_timer, attack_phase, message, base_hp, state
     global enemy_index, exchange_leg, reaction_choice, counter_options, counter_weapon
@@ -1236,6 +1318,8 @@ def start_mission(index):
     cursor_x, cursor_y = units[0]["x"], units[0]["y"]
     camera_x = camera_y = menu_index = weapon_index = 0
     selected_unit = attack_target = selected_weapon = attack_weapon = None
+    inspect_unit = inspect_mask = inspect_now_mask = inspect_move_mask = None
+    inspect_after_move = False
     attack_phase = attack_timer = attack_damage = 0
     attack_is_special = False
     enemy_index = counter_weapon = None
@@ -1306,6 +1390,8 @@ def update():
         handle_map_input()
     elif state in (STATE_TURN_MENU, STATE_END_CONFIRM):
         handle_turn_menu()
+    elif state in (STATE_INSPECT, STATE_INSPECT_RANGE):
+        handle_inspect_input()
     elif state == STATE_COMMAND:
         handle_command_input()
     elif state == STATE_WEAPONS:
