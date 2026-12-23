@@ -120,13 +120,33 @@ class MovePreviewTests(unittest.TestCase):
         game.cursor_x,game.cursor_y=3,0
         before=copy.deepcopy(units)
         game.draw_map()
-        self.assertIn("MOVE 0/4",[t for t,_,_ in fake_display.text])
-        self.assertIn("ATK1 B:BK",[t for t,_,_ in fake_display.text])
+        self.assertIn("M0/4 ATK1",[t for t,_,_ in fake_display.text])
         self.assertEqual(units,before)
         game.cursor_x,game.cursor_y=14,9
         game.draw_map()
         self.assertIn("BLOCKED",[t for t,_,_ in fake_display.text])
         self.assertTrue(all(x+6*len(t)<=72 and y+8<=40 for t,x,y in fake_display.text))
+
+    def test_move_highlight_matches_legal_empty_tiles_after_camera_pan(self):
+        self.select_kite()
+        for cursor in ((3,0),(7,1),(14,9)):
+            game.cursor_x,game.cursor_y=cursor
+            legal=reachable_tiles(self.kite,game.units,game.terrain)
+            with patch.object(fake_display,"drawFilledRectangle") as fill:
+                game.draw_map()
+            bright={args[:2] for args,_ in fill.call_args_list if args[2:]==(6,6,1)}
+            expected={(1+(x-game.camera_x)*8,1+(y-game.camera_y)*8)
+                      for x,y in legal if (x,y)!=(self.kite["x"],self.kite["y"])
+                      and game.camera_x<=x<game.camera_x+9
+                      and game.camera_y<=y<game.camera_y+5}
+            self.assertEqual(bright,expected)
+            # The forecast occupies only one row, opposite the cursor.
+            self.assertIn((0,32 if (cursor[1]-game.camera_y)*8<16 else 0,72,8,0),
+                          [args for args,_ in fill.call_args_list])
+        self.press("B")
+        with patch.object(fake_display,"drawFilledRectangle") as fill:
+            game.draw_map()
+        self.assertFalse(any(args[2:]==(6,6,1) for args,_ in fill.call_args_list))
 
     def test_commit_and_turn_reset_drop_pending_origin(self):
         self.assertTrue(preview_move(self.kite,(4,0),game.units,game.terrain))

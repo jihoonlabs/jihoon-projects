@@ -286,8 +286,9 @@ def draw_map():
                 display.drawRectangle(x + 1, y + 1, 6, 6, 1)
             if selected_unit is not None and state == STATE_MOVE:
                 if (wx, wy) in movement_tiles and unit is None:
-                    display.drawLine(x + 2, y + 3, x + 5, y + 3, 1)
-                    display.drawLine(x + 3, y + 2, x + 3, y + 5, 1)
+                    # Bright legal destinations; blocked tiles stay dark.
+                    # Leave a black grid and the bottom cursor row intact.
+                    display.drawFilledRectangle(x + 1, y + 1, 6, 6, 1)
             elif selected_unit is not None and state == STATE_TARGET:
                 weapon_range = (selected_weapon["range"] if selected_weapon
                                 else selected_unit["range"])
@@ -361,16 +362,15 @@ def draw_map():
 
 def draw_move_forecast(unit, reachable, cursor_screen_y):
     display=thumby.display
-    y=24 if cursor_screen_y < 16 else 0
-    display.drawFilledRectangle(0,y,72,16,0)
+    # One edge row leaves four full map rows visible during movement.
+    y=32 if cursor_screen_y < 16 else 0
+    display.drawFilledRectangle(0,y,72,8,0)
     distance=reachable.get((cursor_x,cursor_y))
     if distance is None:
         draw_text("BLOCKED",1,y)
-        draw_text("B:BACK",1,y+8)
         return
-    draw_text("MOVE "+str(distance)+"/"+str(unit["move"]),1,y)
     targets=attackable_count_from(unit,cursor_x,cursor_y,units)
-    draw_text("ATK"+str(targets)+(" A:OK" if distance else " B:BK"),1,y+8)
+    draw_text("M"+str(distance)+"/"+str(unit["move"])+" ATK"+str(targets),1,y)
 
 
 
