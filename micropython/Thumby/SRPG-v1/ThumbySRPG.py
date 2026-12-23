@@ -21,7 +21,7 @@ from rules import (BASE_MAX_HP, BASE_TILE, MAP_HEIGHT,
                    MAP_WIDTH, MEDIUM, SKILLS, SKILL_BONUS, activate_skill, alive_units, attack_target_error, attackable_count_from,
                    can_use_skill, can_target_weapon, can_use_weapon, commit_move, preview_move, undo_move,
                    damage_for, find_ship, hit_percent, in_range, mission_result, reachable_tiles,
-                   resolve_attack, resolve_base_attack, reset_turn, threat_tile_mask, unit_at, uses_energy)
+                   resolve_attack, resolve_base_attack, reset_turn, terrain_armor, terrain_evasion, threat_tile_mask, unit_at, uses_energy)
 
 SCREEN_W = 72
 SCREEN_H = 40
@@ -199,13 +199,13 @@ def draw_status_screen(unit):
     else:
         rounds = "/".join(str(w["ammo"]) for w in unit["weapons"] if "ammo" in w)
         draw_text("AMMO " + rounds, 1, 16)
-    draw_text("ARM" + str(unit["armor"]) + " MOV" + str(unit["move"]), 1, 24)
+    draw_text("ARM" + str(terrain_armor(unit,terrain)) + " MOV" + str(unit["move"]), 1, 24)
     # Show the actual accuracy/evasion values used by hit_percent, not
     # legacy mobility statistics which never participate in that formula.
     aim = SKILL_BONUS if unit.get("skill") == "AIM" else 0
     evade = SKILL_BONUS if unit.get("skill") == "EVA" else 0
     draw_text("HIT" + str(unit.get("accuracy",0)+aim) +
-              " EVA" + str(unit.get("evasion",0)+evade), 1, 32)
+              " EVA" + str(terrain_evasion(unit,terrain)+evade), 1, 32)
 
 
 MAP_GLYPHS = {
@@ -291,10 +291,15 @@ def draw_map():
                 display.drawLine(x + 3, y + 6, x + 6, y + 3, 1)
             else:
                 display.setPixel(x + 7, y + 7, 1)
+                if tile == "C":
+                    display.drawRectangle(x+1,y+1,6,6,1)
+                    display.drawLine(x+2,y+4,x+5,y+4,1)
             if unit is not None:
                 chosen_target = (weapon_ready and (wx,wy)==(cursor_x,cursor_y)
                                  and attack_target_error(selected_unit,unit,selected_weapon) is None)
                 draw_unit_token(display, x, y, unit, chosen_target)
+                if tile == "C":
+                    display.setPixel(x,y+7,1)
             elif (wx, wy) == BASE_TILE:
                 display.drawRectangle(x + 1, y + 1, 6, 6, 1)
             if selected_unit is not None and state == STATE_MOVE:
@@ -302,12 +307,16 @@ def draw_map():
                     # Bright legal destinations; blocked tiles stay dark.
                     # Leave a black grid and the bottom cursor row intact.
                     display.drawFilledRectangle(x + 1, y + 1, 6, 6, 1)
+                    if tile == "C":
+                        display.drawLine(x+2,y+4,x+5,y+4,0)
             elif weapon_ready:
                 distance = abs(wx-selected_unit["x"]) + abs(wy-selected_unit["y"])
                 if 0 < distance <= selected_weapon["range"]:
                     if unit is None and tile != "#" and (wx,wy) != BASE_TILE:
                         # Full brightness is easier to see on the monochrome OLED.
                         display.drawFilledRectangle(x+1,y+1,6,6,1)
+                        if tile == "C":
+                            display.drawLine(x+2,y+4,x+5,y+4,0)
                     elif attack_target_error(selected_unit,unit,selected_weapon) is None:
                         # Only legal enemy targets get the short underline.
                         display.drawLine(x+1,y+7,x+6,y+7,1)
@@ -386,7 +395,10 @@ def draw_move_forecast(unit, reachable, cursor_screen_y):
         draw_text("BLOCKED",1,y)
         return
     targets=attackable_count_from(unit,cursor_x,cursor_y,units)
-    draw_text("M"+str(distance)+"/"+str(unit["move"])+" ATK"+str(targets),1,y)
+    label = "M"+str(distance)+"/"+str(unit["move"])+" ATK"+str(targets)
+    if terrain[cursor_y][cursor_x] == "C":
+        label = "M"+str(distance)+"/"+str(unit["move"])+" T"+str(targets)+" C"
+    draw_text(label,1,y)
 
 
 
@@ -396,7 +408,7 @@ def draw_target_forecast(attacker, target, weapon, cursor_screen_y):
     # The two-cell-high panel never covers the selected enemy nameplate.
     y = 24 if cursor_screen_y < 16 else 0
     display.drawFilledRectangle(0,y,72,16,0)
-    size = "A" if target.get("airborne",False) else "SML"[target.get("size",MEDIUM)]
+    size = "C" if terrain[target["y"]][target["x"]]=="C" and not target.get("airborne",False) else ("A" if target.get("airborne",False) else "SML"[target.get("size",MEDIUM)])
     draw_text(target["id"]+size,1,y)
     draw_text(str(target["hp"]),21,y)
     error = attack_target_error(attacker,target,weapon)
@@ -606,7 +618,7 @@ def draw_combat_status(attacker, defender, result=False):
     if result:
         draw_text("MISS" if attack_damage == 0 else "-" + str(attack_damage), 42, 34, 0)
     else:
-        chance = hit_percent(attacker, defender, attack_weapon)
+        chance = hit_percent(attacker, defender, attack_weapon, terrain)
         if exchange_leg in (0,1) and reaction_choice == 2:
             chance = max(5, chance - EVADE_PENALTY)
         draw_text("HIT" + str(chance) + "%", 30, 34, 0)
@@ -751,8 +763,8 @@ def legal_counters(defender, attacker):
 
 def choose_enemy_response(attacker,target,weapon):
     """Preview and execution use this same deterministic decision."""
-    projected = damage_for(attacker,target,weapon["power"])
-    chance = hit_percent(attacker,target,weapon)
+    projected = damage_for(attacker,target,weapon["power"],terrain)
+    chance = hit_percent(attacker,target,weapon,terrain)
     if projected >= target["hp"] and target["hp"] > projected//2:
         return 1,None
     if chance < 55:
@@ -764,13 +776,13 @@ def choose_enemy_response(attacker,target,weapon):
 def battle_forecast(attacker,target,weapon):
     """Read-only estimate: no rolls, action flags or resource consumption."""
     choice,reply = choose_enemy_response(attacker,target,weapon)
-    chance = hit_percent(attacker,target,weapon)
-    damage = damage_for(attacker,target,weapon["power"])
+    chance = hit_percent(attacker,target,weapon,terrain)
+    damage = damage_for(attacker,target,weapon["power"],terrain)
     if choice == 1:
         damage = max(1, damage//2)
     elif choice == 2:
         chance = max(5,chance-EVADE_PENALTY)
-    reply_damage = damage_for(target,attacker,reply["power"]) if reply is not None else None
+    reply_damage = damage_for(target,attacker,reply["power"],terrain) if reply is not None else None
     return chance,damage,choice,reply_damage
 
 
@@ -852,7 +864,7 @@ def resolve_current_strike():
                           attack_weapon, roll,
                           hit_penalty=EVADE_PENALTY if exchange_leg in (0,1) and reaction_choice == 2 else 0,
                           guarding=exchange_leg in (0,1) and reaction_choice == 1,
-                          mark_acted=exchange_leg == 0)
+                          mark_acted=exchange_leg == 0, terrain=terrain)
 
 
 def update_attack():
@@ -911,7 +923,7 @@ def draw_reaction():
         draw_text("COUNTER", 1, 0)
         for i, weapon in enumerate(counter_options):
             marker = ">" if i == weapon_index else " "
-            chance = str(hit_percent(attack_target, selected_unit, weapon))
+            chance = str(hit_percent(attack_target, selected_unit, weapon, terrain))
             ammo = "A" + str(weapon["ammo"]) if "ammo" in weapon else ""
             line = marker + weapon["short"][:3] + " " + chance + "%" + ammo
             y=8+8*i
@@ -922,7 +934,7 @@ def draw_reaction():
             draw_text("A:OK B:BACK", 1, 32)
         return
     incoming_weapon = combat_weapons(selected_unit)[0]
-    chance = hit_percent(selected_unit, attack_target,incoming_weapon)
+    chance = hit_percent(selected_unit, attack_target,incoming_weapon,terrain)
     if reaction_choice == 2:
         chance = max(5, chance - EVADE_PENALTY)
     draw_text(selected_unit["id"] + ">" + attack_target["id"] + " " + str(chance) + "%", 1, 0)
@@ -933,7 +945,7 @@ def draw_reaction():
         if i==reaction_choice:
             display.drawFilledRectangle(0,y,72,8,1)
         draw_text(marker+label+extra,1,y,0 if i==reaction_choice else 1)
-    projected = damage_for(selected_unit,attack_target,incoming_weapon["power"])
+    projected = damage_for(selected_unit,attack_target,incoming_weapon["power"],terrain)
     if reaction_choice == 1:
         projected = max(1,projected//2)
     draw_text("A:OK D"+str(projected),1,32)
@@ -1045,7 +1057,10 @@ def draw_enemy_status(unit):
     size = "SML"[unit.get("size",MEDIUM)] + ("A" if unit.get("airborne",False) else "")
     draw_text(unit["id"]+" "+role+" "+size,1,0)
     draw_text("HP"+str(unit["hp"])+"/"+str(unit["max_hp"]),1,8)
-    draw_text("ARM"+str(unit["armor"])+" EVA"+str(unit.get("evasion",0)),1,16)
+    armor_label="ARM"+str(terrain_armor(unit,terrain))+" EVA"+str(terrain_evasion(unit,terrain))
+    if len(armor_label)>11:
+        armor_label="ARM"+str(terrain_armor(unit,terrain))+" EV"+str(terrain_evasion(unit,terrain))
+    draw_text(armor_label,1,16)
     draw_text("M"+str(unit["move"])+" R"+str(unit["range"])+" P"+str(unit["attack"]),1,24)
     draw_text("A:RNG B:BK",1,32)
 

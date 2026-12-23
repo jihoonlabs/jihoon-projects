@@ -90,7 +90,7 @@ class SmallMechTests(unittest.TestCase):
     def test_aim_pistol_bonus_matches_display_and_damage_resolution(self):
         kite = next(u for u in stage_units(0, {}) if u["id"] == "RK")
         pistol = kite["weapons"][2]
-        target = dict(x=kite["x"] + 1, y=kite["y"], hp=500, armor=50, guard=50)
+        target = dict(x=kite["x"] + 1, y=kite["y"] + 1, hp=500, armor=50, guard=50)
         self.assertEqual(hit_percent(kite, target, pistol), 95)
         self.assertEqual(resolve_attack(kite, target, weapon=kite["weapons"][1], roll=90), 0)
         self.assertGreater(resolve_attack(kite, target, weapon=pistol, roll=90), 0)

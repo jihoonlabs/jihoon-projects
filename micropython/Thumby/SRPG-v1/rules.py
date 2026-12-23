@@ -8,6 +8,8 @@ BASE_GUARD = 50
 SMALL, MEDIUM, LARGE = range(3)
 SKILLS = ("AIM", "EVA")
 SKILL_BONUS = 20
+COVER_ARMOR = 30
+COVER_EVADE = -5
 MECH_SIZES = {
     "RV": SMALL, "RZ": MEDIUM, "RF": LARGE, "RK": SMALL,
     "SG": LARGE, "SM": MEDIUM, "ST": SMALL, "SB": SMALL,
@@ -290,22 +292,35 @@ def activate_skill(unit, skill):
     return True
 
 
-def hit_percent(attacker, defender, weapon=None):
+def has_cover(unit, terrain=None):
+    return (terrain is not None and not unit.get("airborne", False)
+            and terrain[unit["y"]][unit["x"]] == "C")
+
+
+def terrain_armor(unit, terrain=None):
+    return unit.get("armor", unit.get("guard", 0)) + (COVER_ARMOR if has_cover(unit,terrain) else 0)
+
+
+def terrain_evasion(unit, terrain=None):
+    return unit.get("evasion", 0) + (COVER_EVADE if has_cover(unit,terrain) else 0)
+
+
+def hit_percent(attacker, defender, weapon=None, terrain=None):
     bonus = weapon.get("hit_bonus", 0) if weapon is not None else 0
     aim = SKILL_BONUS if attacker.get("skill") == "AIM" else 0
     evade = SKILL_BONUS if defender.get("skill") == "EVA" else 0
     return max(5, min(100, 85 + attacker.get("accuracy", 0)
-                      + bonus + aim - defender.get("evasion", 0) - evade))
+                      + bonus + aim - terrain_evasion(defender, terrain) - evade))
 
 
-def damage_for(attacker, defender, power):
-    armor = defender.get("armor", defender.get("guard", 0))
+def damage_for(attacker, defender, power, terrain=None):
+    armor = terrain_armor(defender, terrain)
     size_gap = max(0, defender.get("size", MEDIUM) - attacker.get("size", MEDIUM))
     return max(1, max(0, power - armor) * (100 - 10 * size_gap) // 100)
 
 
 def resolve_attack(attacker, defender, special=False, weapon=None, roll=0,
-                   hit_penalty=0, guarding=False, mark_acted=True):
+                   hit_penalty=0, guarding=False, mark_acted=True, terrain=None):
     """Resolve one attack using an injected 0–99 roll."""
     if weapon is not None:
         if not can_use_weapon(attacker, weapon) or not can_target_weapon(weapon, defender):
@@ -318,7 +333,7 @@ def resolve_attack(attacker, defender, special=False, weapon=None, roll=0,
     if mark_acted:
         commit_move(attacker)
         attacker["acted"] = True
-    chance = max(5, hit_percent(attacker, defender, weapon) - hit_penalty)
+    chance = max(5, hit_percent(attacker, defender, weapon, terrain) - hit_penalty)
     # Consume on a resolved legal strike, including misses; preview is read-only.
     if attacker.get("skill") == "AIM":
         attacker.pop("skill")
@@ -327,7 +342,7 @@ def resolve_attack(attacker, defender, special=False, weapon=None, roll=0,
     if roll >= chance:
         return 0
     power = weapon["power"] if weapon is not None else attacker["attack"] + (100 if special else 0)
-    damage = damage_for(attacker, defender, power)
+    damage = damage_for(attacker, defender, power, terrain)
     if guarding:
         damage = max(1, damage // 2)
     defender["hp"] = max(0, defender["hp"] - damage)

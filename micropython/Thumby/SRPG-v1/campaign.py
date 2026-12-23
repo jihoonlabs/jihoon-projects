@@ -101,12 +101,17 @@ def stage_title(index, route):
 
 
 def stage_terrain(index, route):
-    walls = stage_layout(index, route)[1]
+    _, walls, spawns = stage_layout(index, route)
     if walls is None:
-        return MAP_TERRAIN
-    rows = [["."] * MAP_WIDTH for _ in range(MAP_HEIGHT)]
-    for x, y in walls:
-        rows[y][x] = "#"
+        rows = [list(row) for row in MAP_TERRAIN]
+    else:
+        rows = [["."] * MAP_WIDTH for _ in range(MAP_HEIGHT)]
+        for x, y in walls:
+            rows[y][x] = "#"
+    # Traversable cover around the central approach: never replace a wall or spawn.
+    for x,y in ((4,0),(6,0),(5,2),(7,3),(5,5),(8,7),(12,8)):
+        if rows[y][x] == "." and (x,y) not in spawns:
+            rows[y][x] = "C"
     return tuple("".join(row) for row in rows)
 
 
