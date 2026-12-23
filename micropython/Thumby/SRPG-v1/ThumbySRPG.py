@@ -794,8 +794,24 @@ def combat_weapons(unit):
 
 
 def legal_counters(defender, attacker):
-    return [w for w in combat_weapons(defender) if in_range(defender,attacker,w)
-            and can_use_weapon(defender,w) and can_target_weapon(w,attacker)]
+    return [w for w in combat_weapons(defender)
+            if attack_target_error(defender,attacker,w) is None]
+
+
+def counter_block_label(defender, attacker):
+    """Show the most relevant reason when no counter is available."""
+    reason = "RANGE"
+    for weapon in combat_weapons(defender):
+        if not in_range(defender,attacker,weapon):
+            continue
+        if not can_target_weapon(weapon,attacker):
+            reason = "NO AIR"
+            continue
+        error = weapon_use_error(defender,weapon)
+        if error is not None:
+            return "C"+error[4:] if error.startswith("CHG ") else (
+                "AMMO 0" if error=="NO AMMO" else error)
+    return reason
 
 
 def choose_enemy_response(attacker,target,weapon):
@@ -957,12 +973,19 @@ def draw_reaction():
     display = thumby.display
     display.fill(0)
     if state == STATE_COUNTER_WEAPON:
-        draw_text("CTR C"+str(attack_target["charge"])+"/"+str(CHARGE_MAX) if "charge" in attack_target else "COUNTER", 1, 0)
+        active = counter_options[weapon_index]
+        damage = damage_for(attack_target,selected_unit,active["power"],terrain)
+        header = ("C"+str(attack_target["charge"])+"/"+str(CHARGE_MAX)
+                  if "charge" in attack_target else "CTR")
+        draw_text(header+" D"+str(damage),1,0)
         for i, weapon in enumerate(counter_options):
             marker = ">" if i == weapon_index else " "
             chance = str(hit_percent(attack_target, selected_unit, weapon, terrain))
-            ammo = "A" + str(weapon["ammo"]) if "ammo" in weapon else ""
-            line = marker + weapon["short"][:3] + " " + chance + "%" + ammo
+            resource = ("A"+str(weapon["ammo"]) if "ammo" in weapon else
+                        "E"+str(weapon["en_cost"]) if weapon.get("en_cost") else "")
+            # Remove the separator only when 100% plus a two-digit cost would clip.
+            gap = "" if len(chance)==3 and len(resource)==3 else " "
+            line = marker + weapon["short"][:3] + gap + chance + "%" + resource
             y=8+8*i
             if i==weapon_index:
                 display.drawFilledRectangle(0,y,72,8,1)
@@ -977,7 +1000,9 @@ def draw_reaction():
     draw_text(selected_unit["id"] + ">" + attack_target["id"] + " " + str(chance) + "%", 1, 0)
     for i, label in enumerate(REACTIONS):
         marker = ">" if i == reaction_choice else " "
-        extra = " -" if i == 0 and not counter_options else " 1/2" if i == 1 else ""
+        if i == 0 and not counter_options:
+            label = "CTR "+counter_block_label(attack_target,selected_unit)
+        extra = " 1/2" if i == 1 else ""
         y=8+8*i
         if i==reaction_choice:
             display.drawFilledRectangle(0,y,72,8,1)
