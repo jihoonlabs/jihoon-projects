@@ -18,7 +18,7 @@ from campaign import (ARMOR_STEP, CHECKPOINT_KEY, EN_STEP, EVADE_STEP, HIT_STEP,
                       stage_units, upgrade_accuracy, upgrade_armor, upgrade_en,
                       upgrade_evasion, upgrade_hp, checkpoint_data, valid_checkpoint)
 from rules import (BASE_MAX_HP, BASE_TILE, MAP_HEIGHT,
-                   MAP_WIDTH, MEDIUM, SKILLS, SKILL_BONUS, activate_skill, alive_units, attackable_count_from,
+                   MAP_WIDTH, MEDIUM, SKILLS, SKILL_BONUS, activate_skill, alive_units, attack_target_error, attackable_count_from,
                    can_use_skill, can_target_weapon, can_use_weapon, commit_move, preview_move, undo_move,
                    damage_for, find_ship, hit_percent, in_range, mission_result, reachable_tiles,
                    resolve_attack, resolve_base_attack, reset_turn, threat_tile_mask, unit_at, uses_energy)
@@ -264,6 +264,13 @@ def draw_map():
     update_camera()
     movement_tiles = (reachable_tiles(selected_unit, units, terrain)
                       if selected_unit is not None and state == STATE_MOVE else ())
+    targeting = state == STATE_TARGET and selected_unit is not None and selected_weapon is not None
+    weapon_ready = targeting and can_use_weapon(selected_unit, selected_weapon)
+    target_count = 0
+    if weapon_ready:
+        for target in units:
+            if attack_target_error(selected_unit,target,selected_weapon) is None:
+                target_count += 1
     # Keep the map full-screen while idle; details appear only after selection.
     for vy in range(VIEW_TILES_H):
         for vx in range(VIEW_TILES_W):
@@ -289,13 +296,15 @@ def draw_map():
                     # Bright legal destinations; blocked tiles stay dark.
                     # Leave a black grid and the bottom cursor row intact.
                     display.drawFilledRectangle(x + 1, y + 1, 6, 6, 1)
-            elif selected_unit is not None and state == STATE_TARGET:
-                weapon_range = (selected_weapon["range"] if selected_weapon
-                                else selected_unit["range"])
-                if (abs(wx - selected_unit["x"]) + abs(wy - selected_unit["y"])
-                        <= weapon_range):
-                    display.setPixel(x + 2, y + 7, 1)
-                    display.setPixel(x + 5, y + 7, 1)
+            elif weapon_ready:
+                distance = abs(wx-selected_unit["x"]) + abs(wy-selected_unit["y"])
+                if 0 < distance <= selected_weapon["range"]:
+                    if unit is None and tile != "#" and (wx,wy) != BASE_TILE:
+                        # Hollow squares are firing range, solid squares are movement.
+                        display.drawRectangle(x+2,y+2,4,4,1)
+                    elif attack_target_error(selected_unit,unit,selected_weapon) is None:
+                        # Only legal enemy targets get the short underline.
+                        display.drawLine(x+1,y+7,x+6,y+7,1)
             elif state == STATE_INSPECT_RANGE and inspect_mask[wy*MAP_WIDTH+wx]:
                 # Solid marks mean current range; two dots mean move-only.
                 # Both stay below the nameplate.
@@ -347,10 +356,11 @@ def draw_map():
         target = unit_at(units, cursor_x, cursor_y)
         if target is not None and target["team"] == "enemy":
             draw_target_forecast(selected_unit, target, selected_weapon, cy)
-        else:
-            draw_text("TARGET", 1, 1)
-            draw_text(message[:4], 1, 8)
-            draw_text("A:OK B:BK", 1, 34)
+        elif targeting:
+            y = 32 if cy < 16 else 0
+            display.drawFilledRectangle(0,y,72,8,0)
+            draw_text(selected_weapon["short"]+" R"+str(selected_weapon["range"])
+                      +" T"+str(target_count),1,y)
     elif state == STATE_INSPECT_RANGE:
         y = 32 if cy < 16 else 0
         display.drawFilledRectangle(0,y,72,8,0)
@@ -383,15 +393,11 @@ def draw_target_forecast(attacker, target, weapon, cursor_screen_y):
     size = "A" if target.get("airborne",False) else "SML"[target.get("size",MEDIUM)]
     draw_text(target["id"]+size,1,y)
     draw_text(str(target["hp"]),21,y)
-    if not in_range(attacker,target,weapon):
-        draw_text("OUT RANGE",1,y+8)
-        return
-    if not can_target_weapon(weapon,target):
-        draw_text("AIR",51,y)
-        draw_text("NO AIR",1,y+8)
-        return
-    if not can_use_weapon(attacker,weapon):
-        draw_text("NO AMMO" if weapon.get("ammo")==0 else "EN LOW",1,y+8)
+    error = attack_target_error(attacker,target,weapon)
+    if error is not None:
+        if error == "NO AIR":
+            draw_text("AIR",51,y)
+        draw_text(error,1,y+8)
         return
     chance,damage,response,reply_damage = battle_forecast(attacker,target,weapon)
     draw_text(str(chance)+"%",47,y)
@@ -707,17 +713,9 @@ def draw_cut_in(attacker):
 def start_attack(weapon):
     global message
     target = unit_at(units, cursor_x, cursor_y)
-    if target is None or target["team"] == "ally":
-        message = "NO TARGET"
-        return
-    if not in_range(selected_unit, target, weapon):
-        message = "OUT RANGE"
-        return
-    if not can_target_weapon(weapon, target):
-        message = "NO AIR"
-        return
-    if not can_use_weapon(selected_unit, weapon):
-        message = "NO AMMO" if weapon.get("ammo") == 0 else "EN LOW"
+    error = attack_target_error(selected_unit,target,weapon)
+    if error is not None:
+        message = error
         return
     commit_move(selected_unit)
     begin_player_exchange(selected_unit, target, weapon)

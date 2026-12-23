@@ -243,6 +243,19 @@ def can_target_weapon(weapon, defender):
     return not (weapon.get("ground_only", False) and defender.get("airborne", False))
 
 
+def attack_target_error(attacker, target, weapon):
+    """The same legality check for target highlighting and attack confirmation."""
+    if target is None or target["hp"] <= 0 or target["team"] == attacker["team"]:
+        return "NO TARGET"
+    if not in_range(attacker, target, weapon):
+        return "OUT RANGE"
+    if not can_target_weapon(weapon, target):
+        return "NO AIR"
+    if not can_use_weapon(attacker, weapon):
+        return "NO AMMO" if weapon.get("ammo") == 0 else "EN LOW"
+    return None
+
+
 def attackable_count_from(unit, x, y, units):
     """Count enemies reachable by at least one usable weapon from a proposed tile."""
     total=0
