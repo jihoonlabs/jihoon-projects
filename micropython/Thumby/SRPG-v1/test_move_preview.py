@@ -55,7 +55,7 @@ class MovePreviewTests(unittest.TestCase):
         self.assertEqual(game.state,game.STATE_TARGET)
         self.assertTrue(self.kite["moved"])
         self.assertIn("move_origin",self.kite)
-        self.press("BB")
+        self.press("BBB")
         self.assertEqual(game.state,game.STATE_MOVE)
         self.assertEqual((self.kite["x"],self.kite["y"]),(3,0))
 

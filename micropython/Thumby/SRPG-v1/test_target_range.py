@@ -3,7 +3,7 @@ import copy
 import unittest
 from unittest.mock import patch
 from rules import attack_target_error
-from test_ui import game, fake_display
+from test_ui import game, fake_display, fake_thumby
 
 class TargetRangeTests(unittest.TestCase):
     def setUp(self):
@@ -26,12 +26,12 @@ class TargetRangeTests(unittest.TestCase):
 
     def markers(self):
         before=copy.deepcopy(game.units)
-        with patch.object(fake_display,"drawLine") as lines, patch.object(fake_display,"drawRectangle") as rects:
+        with patch.object(fake_display,"drawLine") as lines, patch.object(fake_display,"drawFilledRectangle") as rects:
             game.draw_map()
         self.assertEqual(game.units,before)
         markers={(x1,y1) for (x1,y1,x2,y2,c),_ in lines.call_args_list
                  if x2-x1==5 and y1==y2 and x1%8==1 and y1%8==7 and c==1}
-        squares={(x,y) for (x,y,w,h,c),_ in rects.call_args_list if (w,h,c)==(4,4,1)}
+        squares={(x,y) for (x,y,w,h,c),_ in rects.call_args_list if (w,h,c)==(6,6,1)}
         return markers,squares
 
     def marker(self,unit):
@@ -40,8 +40,8 @@ class TargetRangeTests(unittest.TestCase):
     def test_dagger_does_not_mark_air_or_allies_and_gun_marks_air(self):
         marks,squares=self.markers()
         self.assertEqual(marks,set())
-        self.assertIn((3*8+2,2*8+2),squares)
-        self.assertNotIn((4*8+2,3*8+2),squares)
+        self.assertIn((3*8+1,2*8+1),squares)
+        self.assertNotIn((4*8+1,3*8+1),squares)
         self.assertIn("DAG R1 T0",[t for t,_,_ in fake_display.text])
         game.selected_weapon=self.kite["weapons"][1]
         marks,_=self.markers()
@@ -70,4 +70,32 @@ class TargetRangeTests(unittest.TestCase):
         self.foe["airborne"]=False
         self.assertIsNone(attack_target_error(self.kite,self.foe,weapon))
         game.start_attack(weapon)
+        self.assertEqual(game.state,game.STATE_ATTACK)
+
+    def press(self,key):
+        button=getattr(fake_thumby,"button"+key)
+        button.edge=True
+        try: game.update()
+        finally: button.edge=False
+
+    def test_choose_weapon_focuses_valid_target_and_b_returns_to_weapon_list(self):
+        game.state=game.STATE_WEAPONS
+        game.weapon_index=0
+        game.draw_weapon_menu()
+        self.assertIn("RK AMMO T0",[t for t,_,_ in fake_display.text])
+        self.press("A")  # dagger cannot hit the airborne foe
+        self.assertEqual((game.cursor_x,game.cursor_y),(4,2))
+        self.press("B")
+        self.assertEqual(game.state,game.STATE_WEAPONS)
+        self.press("D")
+        game.draw_weapon_menu()
+        self.assertIn("RK AMMO T1",[t for t,_,_ in fake_display.text])
+        self.press("A")
+        self.assertEqual((game.cursor_x,game.cursor_y),(self.foe["x"],self.foe["y"]))
+        with patch.object(fake_display,"drawFilledRectangle") as fill:
+            game.draw_map()
+        self.assertIn(((self.foe["x"]-game.camera_x)*8,(self.foe["y"]-game.camera_y)*8,8,7,1),
+                      [args for args,_ in fill.call_args_list])
+        self.assertEqual(game.state,game.STATE_TARGET)
+        self.press("A")
         self.assertEqual(game.state,game.STATE_ATTACK)

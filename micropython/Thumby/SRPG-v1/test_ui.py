@@ -108,7 +108,7 @@ class SRPGMenuTests(unittest.TestCase):
         finisher_name = game.selected_unit["weapons"][-1]["name"]
         self.assertEqual((game.state, game.selected_weapon["name"]),
                          (game.STATE_TARGET, finisher_name))
-        game.move_cursor(1, 0)
+        self.assertEqual((game.cursor_x,game.cursor_y),(target["x"],target["y"]))
         self.press("A", game.handle_target_input)
         self.assertEqual((game.state, game.attack_weapon["name"]),
                          (game.STATE_ATTACK, finisher_name))

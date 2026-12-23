@@ -161,7 +161,11 @@ def draw_weapon_menu():
     weapons = selected_unit["weapons"]
     active = weapons[weapon_index]
     if can_use_weapon(selected_unit, active):
-        header = selected_unit["id"] + " " + resource
+        count = 0
+        for target in units:
+            if attack_target_error(selected_unit,target,active) is None:
+                count += 1
+        header = selected_unit["id"] + " " + resource + " T" + str(count)
     else:
         header = "NO AMMO" if active.get("ammo") == 0 else "EN LOW"
     draw_text(header, 1, 0)
@@ -232,15 +236,15 @@ MAP_GLYPHS = {
 }
 
 
-def draw_unit_token(display, x, y, unit):
+def draw_unit_token(display, x, y, unit, targeted=False):
     """Two tiny glyphs on a solid ally or outlined enemy nameplate."""
     ally = unit["team"] == "ally"
     display.drawFilledRectangle(x, y, 8, 7, 0)
-    if ally:
+    if ally or targeted:
         display.drawFilledRectangle(x, y, 8, 7, 1)
     else:
         display.drawRectangle(x, y, 8, 7, 1)
-    color = 0 if ally else 1
+    color = 0 if ally or targeted else 1
     for index, char in enumerate(unit["id"][:2]):
         rows = MAP_GLYPHS.get(char, (7, 1, 2, 0, 2))
         for dy, row in enumerate(rows):
@@ -288,7 +292,9 @@ def draw_map():
             else:
                 display.setPixel(x + 7, y + 7, 1)
             if unit is not None:
-                draw_unit_token(display, x, y, unit)
+                chosen_target = (weapon_ready and (wx,wy)==(cursor_x,cursor_y)
+                                 and attack_target_error(selected_unit,unit,selected_weapon) is None)
+                draw_unit_token(display, x, y, unit, chosen_target)
             elif (wx, wy) == BASE_TILE:
                 display.drawRectangle(x + 1, y + 1, 6, 6, 1)
             if selected_unit is not None and state == STATE_MOVE:
@@ -300,8 +306,8 @@ def draw_map():
                 distance = abs(wx-selected_unit["x"]) + abs(wy-selected_unit["y"])
                 if 0 < distance <= selected_weapon["range"]:
                     if unit is None and tile != "#" and (wx,wy) != BASE_TILE:
-                        # Hollow squares are firing range, solid squares are movement.
-                        display.drawRectangle(x+2,y+2,4,4,1)
+                        # Full brightness is easier to see on the monochrome OLED.
+                        display.drawFilledRectangle(x+1,y+1,6,6,1)
                     elif attack_target_error(selected_unit,unit,selected_weapon) is None:
                         # Only legal enemy targets get the short underline.
                         display.drawLine(x+1,y+7,x+6,y+7,1)
@@ -1241,7 +1247,16 @@ def handle_weapon_input():
         selected_weapon = weapon
         cursor_x, cursor_y = selected_unit["x"], selected_unit["y"]
         message = selected_weapon["short"]
-        move_cursor(1, 0)
+        # Go straight to the nearest legal enemy, so another A starts combat.
+        nearest = None
+        best_distance = MAP_WIDTH + MAP_HEIGHT
+        for target in units:
+            if attack_target_error(selected_unit,target,weapon) is None:
+                distance = abs(target["x"]-cursor_x)+abs(target["y"]-cursor_y)
+                if distance < best_distance:
+                    best_distance,nearest = distance,target
+        if nearest is not None:
+            cursor_x,cursor_y = nearest["x"],nearest["y"]
         state = STATE_TARGET
 
 
@@ -1254,7 +1269,7 @@ def handle_target_input():
     if thumby.buttonB.justPressed():
         selected_weapon = None
         cursor_x,cursor_y=selected_unit["x"],selected_unit["y"]
-        state = STATE_COMMAND
+        state = STATE_WEAPONS
     elif thumby.buttonA.justPressed():
         start_attack(selected_weapon)
 
