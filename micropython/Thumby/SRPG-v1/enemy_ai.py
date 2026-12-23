@@ -3,6 +3,7 @@ from rules import LARGE, SMALL, reachable_tiles
 
 SCOUT = "scout"
 ARTILLERY = "artillery"
+BOSS = "boss"
 
 
 def place_roles(enemies, stage_index):
@@ -13,6 +14,13 @@ def place_roles(enemies, stage_index):
         artillery = enemies[-1]
         artillery.update(role=ARTILLERY, size=LARGE, hp=420, max_hp=420, move=1,
                          range=4, attack=180)
+    if stage_index >= 5:
+        veteran = enemies[-2]
+        veteran.update(size=LARGE, hp=650, max_hp=650, armor=90, guard=90,
+                       move=2, range=2, attack=230)
+        if stage_index == 7:
+            veteran.update(id="BX", role=BOSS, hp=1250, max_hp=1250,
+                           armor=120, guard=120, range=3, attack=270)
 
 
 def distance_to(tile, unit):

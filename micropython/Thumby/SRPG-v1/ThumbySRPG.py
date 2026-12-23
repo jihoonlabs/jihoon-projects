@@ -193,6 +193,8 @@ MAP_GLYPHS = {
     'M': (5, 7, 7, 5, 5),
     'T': (7, 2, 2, 2, 2),
     'B': (6, 5, 6, 5, 6),
+    'L': (4, 4, 4, 4, 7),
+    'X': (5, 5, 2, 5, 5),
     'H': (5, 5, 7, 5, 5),
     'E': (7, 4, 6, 4, 7),
     '0': (7, 5, 5, 5, 7),
@@ -524,7 +526,9 @@ def mech_frame(unit, pose, effect):
     """Pack existing original art into a native masked bitmap, lazily cached."""
     uid = unit["id"]
     variant = attack_timer % 2 if pose == "walk" else 0
-    key = (uid if unit["team"] == "ally" else "enemy",pose,effect,variant)
+    identity = uid if unit["team"] == "ally" or uid == "BX" else unit.get("role","enemy")
+    size = unit.get("size", MEDIUM)
+    key = (identity, size, pose, effect, variant)
     if key in POSE_FRAMES:
         return POSE_FRAMES[key]
     rows = CUSTOM_BATTLE.get(uid, battle_sprite(unit))
@@ -535,9 +539,12 @@ def mech_frame(unit, pose, effect):
             pixels[(y//8)*16+x] &= 255 ^ (1 << (y%8))
     def place(rows):
         for ry,row in enumerate(rows):
-            # Stretch the full-size machines vertically by four rows, but keep
-            # the established RK/RZ small and medium silhouettes intact.
-            ys = (ry+3,) if uid in ("RK","RZ") else range(ry*20//16,(ry+1)*20//16)
+            # Keep the approved infantry poses intact. Other bodies are
+            # bottom-aligned and sized to their S/M/L gameplay class.
+            height = (14,17,20)[size]
+            top = 20-height+ry*height//16
+            bottom = max(top+1,20-height+(ry+1)*height//16)
+            ys = (ry+3,) if uid in ("RK","RZ") else range(top,bottom)
             for rx,value in enumerate(row):
                 if value not in ("#",":"):
                     continue
@@ -585,7 +592,7 @@ def draw_custom_mech(display, x, y, rows, facing):
 
 def battle_sprite(unit):
     if unit["team"] == "enemy":
-        return ENEMY_BATTLE
+        return assets.ENEMY_ROLE_BATTLE.get(unit.get("role"), ENEMY_BATTLE)
     if unit["kind"] == "SHIP":
         return SHIP_BATTLE
     return REAL_BATTLE if unit["kind"] == "REAL" else SUPER_BATTLE

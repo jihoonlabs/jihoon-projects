@@ -30,7 +30,7 @@ class SmallMechTests(unittest.TestCase):
         icon = SMALL_MECH_MAP_ICONS["RK"]
         self.assertEqual(len(icon), 8)
         self.assertTrue(all(len(row) == 8 for row in icon))
-        self.assertNotIn("SB", CUSTOM_BATTLE)
+        self.assertIn("SB", CUSTOM_BATTLE)
 
     def test_distinct_special_effects_are_inside_the_panel(self):
         # Capture all three display primitives used by these effects.

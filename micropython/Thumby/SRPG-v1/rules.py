@@ -9,6 +9,7 @@ SMALL, MEDIUM, LARGE = range(3)
 MECH_SIZES = {
     "RV": SMALL, "RZ": MEDIUM, "RF": LARGE, "RK": SMALL,
     "SG": LARGE, "SM": MEDIUM, "ST": SMALL, "SB": SMALL,
+    "RL": MEDIUM, "SX": LARGE,
 }
 MAP_TERRAIN = (
     "...............",
@@ -45,13 +46,14 @@ def infantry_weapons(powers):
 
 
 def create_units():
-    """Return fresh units, including two compact specialist mechs."""
+    """Return fresh units, including ten mobile mechs and the ship."""
     allies = []
     roster = (
         ("RV", "REAL", 1, 2), ("SG", "SUPER", 1, 4),
         ("RZ", "REAL", 2, 3), ("SM", "SUPER", 2, 5),
         ("RF", "REAL", 3, 1), ("ST", "SUPER", 3, 6),
         ("RK", "REAL", 3, 0), ("SB", "SUPER", 3, 5),
+        ("RL", "REAL", 0, 2), ("SX", "SUPER", 0, 5),
     )
     for unit_id, kind, x, y in roster:
         if kind == "REAL":
@@ -65,6 +67,7 @@ def create_units():
                 "RZ": ("SALVO", 320, 2, "shot"),
                 "RF": ("CANNON", 300, 5, "beam"),
                 "RK": ("SNIPE", 245, 5, "shot"),
+                "RL": ("LANCE", 330, 4, "beam"),
             }[unit_id]
             en, armor, mobility = 30, 50, 24
         else:
@@ -78,6 +81,7 @@ def create_units():
                 "SM": ("SLASH", 400, 2, "blade"),
                 "ST": ("RUSH", 410, 2, "fist"),
                 "SB": ("RAM", 390, 1, "fist"),
+                "SX": ("QUAKE", 450, 1, "fist"),
             }[unit_id]
             en, armor, mobility = 40, 80, 15
         name, power, reach, style = signature
@@ -95,6 +99,12 @@ def create_units():
             weapons[:3] = infantry_weapons((200, 185, 175))
         elif unit_id == "SB":
             hp, move, armor = 600, 2, 110
+        elif unit_id == "RL":
+            hp, move, evasion, armor = 470, 3, 13, 45
+            weapons[-1]["hit_bonus"] = 15
+        elif unit_id == "SX":
+            hp, move, evasion, armor, en = 750, 2, 0, 120, 45
+            weapons[-1]["en_cost"] = 20
         allies.append({"id": unit_id, "team": "ally", "kind": kind,
                        "x": x, "y": y, "size": MECH_SIZES[unit_id], "hp": hp, "max_hp": hp,
                        "en": en, "max_en": en, "armor": armor,

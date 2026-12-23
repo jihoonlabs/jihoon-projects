@@ -11,16 +11,16 @@ class SRPGRulesTests(unittest.TestCase):
     def setUp(self):
         self.units = create_units()
 
-    def test_roster_has_eight_mechs_a_ship_and_eight_enemies(self):
+    def test_roster_has_ten_mechs_a_ship_and_eight_enemies(self):
         allies = alive_units(self.units, "ally")
         enemies = alive_units(self.units, "enemy")
-        self.assertEqual((len(allies), len(enemies)), (9, 8))
+        self.assertEqual((len(allies), len(enemies)), (11, 8))
         mechs = [unit for unit in allies if unit["kind"] != "SHIP"]
         self.assertEqual({unit["id"] for unit in mechs},
-                         {"RV", "RZ", "RF", "RK", "SG", "SM", "ST", "SB"})
+                         {"RV", "RZ", "RF", "RK", "RL", "SG", "SM", "ST", "SB", "SX"})
         self.assertEqual({unit["kind"] for unit in mechs}, {"REAL", "SUPER"})
-        self.assertEqual(sum(unit["kind"] == "REAL" for unit in allies), 4)
-        self.assertEqual(sum(unit["kind"] == "SUPER" for unit in allies), 4)
+        self.assertEqual(sum(unit["kind"] == "REAL" for unit in allies), 5)
+        self.assertEqual(sum(unit["kind"] == "SUPER" for unit in allies), 5)
         ship = next(unit for unit in allies if unit["kind"] == "SHIP")
         self.assertEqual((ship["x"], ship["y"], ship["hp"], ship["attack"],
                           ship["move"], ship["range"]), (0, 0, 1000, 260, 0, 5))
@@ -41,7 +41,7 @@ class SRPGRulesTests(unittest.TestCase):
         }
         finishers = {"RV": "BIT", "RZ": "SALVO", "RF": "CANNON",
                      "ST": "RUSH", "SM": "SLASH", "SG": "FLARE",
-                     "RK": "SNIPE", "SB": "RAM"}
+                     "RK": "SNIPE", "SB": "RAM", "RL": "LANCE", "SX": "QUAKE"}
         for unit in real_units + super_units:
             weapons = unit["weapons"]
             self.assertEqual(len(weapons), 4)
@@ -139,7 +139,8 @@ class SpriteAssetTests(unittest.TestCase):
                          (360, 360, 360))
 
     def test_first_unit_specific_pixel_drafts_fit_the_16_by_16_canvas(self):
-        self.assertEqual(set(CUSTOM_BATTLE), {"RV", "SG", "SM", "ST", "RK", "RZ"})
+        self.assertEqual(set(CUSTOM_BATTLE), {"RV", "SG", "SM", "ST", "RK", "RZ",
+                                             "RL", "SX", "SB", "RF", "BX"})
         self.assertEqual(len({CUSTOM_BATTLE[key] for key in ("SG", "SM", "ST")}), 3)
         for sprite in CUSTOM_BATTLE.values():
             self.assertEqual(len(sprite), 16)

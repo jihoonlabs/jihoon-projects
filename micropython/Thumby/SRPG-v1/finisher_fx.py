@@ -7,7 +7,9 @@ KITE_ACTION_TICKS = {"DAGGER": 10, "BURST": 12, "PISTOL": 14, "SNIPE": 18}
 
 
 def action_ticks(effect):
-    return 16 if effect == "SALVO" else KITE_ACTION_TICKS.get(effect, 8)
+    return {"SALVO": 16, "BIT": 14, "CANNON": 13, "LANCE": 14,
+            "RUSH": 14, "SLASH": 12, "FLARE": 12, "RAM": 10,
+            "QUAKE": 14}.get(effect, KITE_ACTION_TICKS.get(effect, 8))
 
 
 def kite_action_offset(effect, tick):
@@ -62,10 +64,33 @@ def draw_finisher_fx(display, effect, tick, attacker_x):
     """Draw the action-layer effect only; never affect hit resolution."""
     x = min(49, 23 + tick * 4)
     if effect == "BIT":
-        for offset, y in ((0, 10), (-4, 16), (-8, 22)):
-            px = x + offset
+        for delay, y in ((0, 11), (2, 18), (4, 25)):
+            phase = max(0, tick-delay)
+            px = min(45, 23+phase*4)
             display.drawRectangle(px, y, 3, 3, 0)
-            display.setPixel(px + 1, y + 1, 0)
+            display.setPixel(px+1, y+1, 0)
+            if 5 <= phase <= 8:
+                display.drawLine(px+3,y+1,56,19,0)
+    elif effect == "LANCE":
+        if tick < 6:
+            draw_scope(display,57,18, max(3,7-tick))
+            display.drawRectangle(21,16,2+tick,5,0)
+        else:
+            end = min(55,23+(tick-6)*9)
+            display.drawLine(23,18,end,18,0)
+            if tick >= 8:
+                display.drawLine(23,16,end,16,0)
+                display.drawLine(23,20,end,20,0)
+    elif effect == "QUAKE":
+        if tick < 5:
+            display.drawLine(42,10,49,18,0)
+            display.drawLine(41,11,48,19,0)
+        else:
+            spread = min(23,3+(tick-5)*3)
+            display.drawLine(55,24,55-spread,29,0)
+            display.drawLine(55,24,min(70,55+spread),29,0)
+            for px in (52,58,64):
+                display.drawLine(px,24,px-2,21-(tick%3),0)
     elif effect == "DAGGER":
         # A quick approach and a white-panel double slash at the end.
         if 6 <= tick <= 8:
@@ -126,13 +151,21 @@ def draw_finisher_fx(display, effect, tick, attacker_x):
             elif 12 <= phase < 14:
                 display.setPixel(54,y,0)
     elif effect == "CANNON":
-        display.drawFilledRectangle(20, 14, x - 18, 4, 0)
-        display.drawLine(20, 15, x, 15, 1)
+        if tick < 4:
+            draw_scope(display,55,18, 6-tick)
+            display.drawRectangle(20,15,3+tick,6,0)
+        else:
+            end=min(55,23+(tick-4)*6)
+            display.drawFilledRectangle(20, 15, end-18, 7, 0)
+            display.drawLine(20, 18, end, 18, 1)
     elif effect == "RUSH":
         p = min(45, attacker_x + 13)
-        for y in (12, 16, 20):
-            display.drawLine(p - 5, y + 1, p, y, 0)
-            display.drawFilledRectangle(p, y, 2, 2, 0)
+        y=(12,18,23)[(tick//3)%3]
+        reach=min(54,p+tick%3*3)
+        display.drawLine(reach-9,y+1,reach,y,0)
+        display.drawFilledRectangle(reach,y,2,2,0)
+        if tick%3 == 2:
+            draw_flash(display,54,y)
     elif effect == "SLASH":
         p = min(45, attacker_x + 12)
         display.drawLine(p, 20, p + 8, 10, 0)

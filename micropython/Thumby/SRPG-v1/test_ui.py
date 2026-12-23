@@ -247,10 +247,10 @@ class SRPGMenuTests(unittest.TestCase):
         try:
             fake_display.pixels = []
             game.draw_combat_mech(fake_display, unit, 4, 7)
-            self.assertIn((4, 7, 0), fake_display.pixels)
+            self.assertIn((4, 13, 0), fake_display.pixels)
             fake_display.pixels = []
             game.draw_combat_mech(fake_display, unit, 4, 7, facing=-1)
-            self.assertIn((19, 7, 0), fake_display.pixels)
+            self.assertIn((19, 13, 0), fake_display.pixels)
         finally:
             game.POSE_FRAMES.clear()
             if previous is None:
