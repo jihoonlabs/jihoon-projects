@@ -186,6 +186,34 @@ def reachable_tiles(unit, units, terrain=MAP_TERRAIN):
     return reached
 
 
+def preview_move(unit, destination, units, terrain=MAP_TERRAIN):
+    """Move once provisionally; only attack or end commits the new position."""
+    if unit["team"] != "ally" or unit["hp"] <= 0 or unit["acted"] or unit["moved"]:
+        return False
+    origin = unit["x"], unit["y"]
+    if destination == origin or destination not in reachable_tiles(unit, units, terrain):
+        return False
+    unit["move_origin"] = origin
+    unit["x"], unit["y"] = destination
+    unit["moved"] = True
+    return True
+
+
+def undo_move(unit, units, terrain=MAP_TERRAIN):
+    origin = unit.get("move_origin")
+    if origin is None or unit["acted"] or not tile_is_open(origin[0],origin[1],units,unit,terrain):
+        return False
+    unit["x"], unit["y"] = origin
+    unit["moved"] = False
+    unit.pop("move_origin")
+    return True
+
+
+def commit_move(unit):
+    unit.pop("move_origin", None)
+
+
+
 def threat_tile_mask(enemy, units, terrain=MAP_TERRAIN, after_move=False):
     """A bounded 150-byte map of possible firing cells, not a prediction of AI choice."""
     mask = bytearray(MAP_WIDTH * MAP_HEIGHT)
@@ -213,6 +241,21 @@ def can_use_weapon(unit, weapon):
 
 def can_target_weapon(weapon, defender):
     return not (weapon.get("ground_only", False) and defender.get("airborne", False))
+
+
+def attackable_count_from(unit, x, y, units):
+    """Count enemies reachable by at least one usable weapon from a proposed tile."""
+    total=0
+    for target in units:
+        if target["team"] == unit["team"] or target["hp"] <= 0:
+            continue
+        distance=abs(x-target["x"])+abs(y-target["y"])
+        for weapon in unit.get("weapons",()):
+            if distance <= weapon["range"] and can_use_weapon(unit,weapon) and can_target_weapon(weapon,target):
+                total += 1
+                break
+    return total
+
 
 
 def uses_energy(unit):
@@ -260,6 +303,7 @@ def resolve_attack(attacker, defender, special=False, weapon=None, roll=0,
         if cost:
             attacker["en"] -= cost
     if mark_acted:
+        commit_move(attacker)
         attacker["acted"] = True
     chance = max(5, hit_percent(attacker, defender, weapon) - hit_penalty)
     # Consume on a resolved legal strike, including misses; preview is read-only.
@@ -304,5 +348,6 @@ def mission_result(units, base_hp=BASE_MAX_HP):
 
 def reset_turn(units):
     for unit in units:
+        commit_move(unit)
         unit["moved"] = False
         unit["acted"] = False

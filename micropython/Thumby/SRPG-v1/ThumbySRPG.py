@@ -18,8 +18,8 @@ from campaign import (ARMOR_STEP, CHECKPOINT_KEY, EN_STEP, EVADE_STEP, HIT_STEP,
                       stage_units, upgrade_accuracy, upgrade_armor, upgrade_en,
                       upgrade_evasion, upgrade_hp, checkpoint_data, valid_checkpoint)
 from rules import (BASE_MAX_HP, BASE_TILE, MAP_HEIGHT,
-                   MAP_WIDTH, MEDIUM, SKILLS, SKILL_BONUS, activate_skill, alive_units,
-                   can_use_skill, can_target_weapon, can_use_weapon,
+                   MAP_WIDTH, MEDIUM, SKILLS, SKILL_BONUS, activate_skill, alive_units, attackable_count_from,
+                   can_use_skill, can_target_weapon, can_use_weapon, commit_move, preview_move, undo_move,
                    damage_for, find_ship, hit_percent, in_range, mission_result, reachable_tiles,
                    resolve_attack, resolve_base_attack, reset_turn, threat_tile_mask, unit_at, uses_energy)
 
@@ -324,6 +324,9 @@ def draw_map():
         display.drawFilledRectangle(0,0,overlay_x,16,0)
         draw_text(selected_unit["id"], 1, 0)
         draw_text(str(selected_unit["hp"]), 1, 8)
+        if selected_unit.get("move_origin") is not None:
+            display.drawFilledRectangle(0,16,35,8,0)
+            draw_text("B:REV",1,16)
         for index, command in enumerate(COMMANDS):
             y = index * 8
             label = COMMAND_LABELS[index]
@@ -353,9 +356,22 @@ def draw_map():
         label = " MOV A:NOW" if inspect_after_move else " NOW A:MOV"
         draw_text(inspect_unit["id"]+label,0,y)
     elif state == STATE_MOVE:
-        draw_text("MOVE", 1, 1)
-        draw_text(message[:4], 1, 8)
-        draw_text("A:OK B:BK", 1, 34)
+        draw_move_forecast(selected_unit,movement_tiles,cy)
+
+
+def draw_move_forecast(unit, reachable, cursor_screen_y):
+    display=thumby.display
+    y=24 if cursor_screen_y < 16 else 0
+    display.drawFilledRectangle(0,y,72,16,0)
+    distance=reachable.get((cursor_x,cursor_y))
+    if distance is None:
+        draw_text("BLOCKED",1,y)
+        draw_text("B:BACK",1,y+8)
+        return
+    draw_text("MOVE "+str(distance)+"/"+str(unit["move"]),1,y)
+    targets=attackable_count_from(unit,cursor_x,cursor_y,units)
+    draw_text("ATK"+str(targets)+(" A:OK" if distance else " B:BK"),1,y+8)
+
 
 
 def draw_target_forecast(attacker, target, weapon, cursor_screen_y):
@@ -703,6 +719,7 @@ def start_attack(weapon):
     if not can_use_weapon(selected_unit, weapon):
         message = "NO AMMO" if weapon.get("ammo") == 0 else "EN LOW"
         return
+    commit_move(selected_unit)
     begin_player_exchange(selected_unit, target, weapon)
     message = "ATTACK"
 
@@ -1112,6 +1129,7 @@ def handle_turn_menu():
         elif thumby.buttonA.justPressed():
             # Unused mobile allies may still counter: acted is unrelated to reactions.
             for u in ready_allies():
+                commit_move(u)
                 u["acted"] = True
             selected_unit = None
             enemies_turn()
@@ -1161,8 +1179,15 @@ def handle_command_input():
     elif thumby.buttonD.justPressed():
         menu_index = (menu_index + 1) % len(COMMANDS)
     elif thumby.buttonB.justPressed():
-        selected_unit = None
-        state = STATE_MAP
+        if selected_unit.get("move_origin") is not None:
+            if undo_move(selected_unit,units,terrain):
+                cursor_x,cursor_y=selected_unit["x"],selected_unit["y"]
+                menu_index=0
+                state=STATE_MOVE
+                message="SELECT TILE"
+        else:
+            selected_unit = None
+            state = STATE_MAP
     elif thumby.buttonA.justPressed():
         command = COMMANDS[menu_index]
         if command == "MOVE" and selected_unit["move"] > 0 and not selected_unit["moved"]:
@@ -1178,6 +1203,7 @@ def handle_command_input():
             skill_index = 0
             state = STATE_SKILL
         elif command == "END":
+            commit_move(selected_unit)
             selected_unit["acted"] = True
             selected_unit = None
             state = STATE_MAP
@@ -1186,19 +1212,17 @@ def handle_command_input():
 
 
 def handle_move_input():
-    global state, message
+    global state, message, cursor_x, cursor_y
     if thumby.buttonU.justPressed(): move_cursor(0, -1)
     elif thumby.buttonD.justPressed(): move_cursor(0, 1)
     elif thumby.buttonL.justPressed(): move_cursor(-1, 0)
     elif thumby.buttonR.justPressed(): move_cursor(1, 0)
     if thumby.buttonB.justPressed():
+        cursor_x,cursor_y=selected_unit["x"],selected_unit["y"]
         state = STATE_COMMAND
         return
     if thumby.buttonA.justPressed():
-        reached = reachable_tiles(selected_unit, units, terrain)
-        if (cursor_x, cursor_y) in reached and (cursor_x, cursor_y) != (selected_unit["x"], selected_unit["y"]):
-            selected_unit["x"], selected_unit["y"] = cursor_x, cursor_y
-            selected_unit["moved"] = True
+        if preview_move(selected_unit,(cursor_x,cursor_y),units,terrain):
             state = STATE_COMMAND
             message = "MOVED"
 
@@ -1224,13 +1248,14 @@ def handle_weapon_input():
 
 
 def handle_target_input():
-    global state, selected_weapon
+    global state, selected_weapon, cursor_x, cursor_y
     if thumby.buttonU.justPressed(): move_cursor(0, -1)
     elif thumby.buttonD.justPressed(): move_cursor(0, 1)
     elif thumby.buttonL.justPressed(): move_cursor(-1, 0)
     elif thumby.buttonR.justPressed(): move_cursor(1, 0)
     if thumby.buttonB.justPressed():
         selected_weapon = None
+        cursor_x,cursor_y=selected_unit["x"],selected_unit["y"]
         state = STATE_COMMAND
     elif thumby.buttonA.justPressed():
         start_attack(selected_weapon)
