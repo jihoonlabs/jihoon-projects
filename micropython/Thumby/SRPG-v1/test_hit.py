@@ -76,6 +76,7 @@ class HitTests(unittest.TestCase):
                     return 99
                 game.roll_attack = always_miss
                 unit = game.units[0]
+                unit["charge"] = 2
                 enemy = game.units[-1]
                 hp = enemy["hp"]
                 enemy["x"], enemy["y"] = unit["x"] + 1, unit["y"]

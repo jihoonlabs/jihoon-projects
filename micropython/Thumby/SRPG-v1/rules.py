@@ -17,6 +17,7 @@ AI_LEVEL_CAP = 10
 AI_XP_STEP = 4
 AI_XP_CAP = (AI_LEVEL_CAP-1)*AI_XP_STEP
 AI_HP_STEP = 20
+CHARGE_MAX = 2
 MECH_SIZES = {
     "RV": SMALL, "RZ": MEDIUM, "RF": LARGE, "RK": SMALL,
     "SG": LARGE, "SM": MEDIUM, "ST": SMALL, "SB": SMALL,
@@ -124,7 +125,7 @@ def create_units():
                        "en": en, "max_en": en, "armor": armor,
                        "mobility": mobility, "accuracy": 0,
                        "evasion": evasion, "attack": 200, "move": move,
-                       "range": 2, "guard": armor, "weapons": weapons, "xp": 0,
+                       "range": 2, "guard": armor, "weapons": weapons, "xp": 0, "charge": 0,
                        "moved": False, "acted": False})
     # The battleship doubles as the protected base and a long-range support unit.
     allies.append({"id": "SH", "team": "ally", "kind": "SHIP",
@@ -247,8 +248,18 @@ def in_range(attacker, defender, weapon=None):
     return distance <= weapon_range
 
 
+def weapon_use_error(unit, weapon):
+    if weapon.get("ammo", 1) <= 0:
+        return "NO AMMO"
+    if unit.get("en", 0) < weapon.get("en_cost", 0):
+        return "EN LOW"
+    if weapon.get("finisher") and "charge" in unit and unit["charge"] < CHARGE_MAX:
+        return "CHG " + str(unit["charge"]) + "/" + str(CHARGE_MAX)
+    return None
+
+
 def can_use_weapon(unit, weapon):
-    return weapon.get("ammo", 1) > 0 and unit.get("en", 0) >= weapon.get("en_cost", 0)
+    return weapon_use_error(unit, weapon) is None
 
 
 def can_target_weapon(weapon, defender):
@@ -263,9 +274,7 @@ def attack_target_error(attacker, target, weapon):
         return "OUT RANGE"
     if not can_target_weapon(weapon, target):
         return "NO AIR"
-    if not can_use_weapon(attacker, weapon):
-        return "NO AMMO" if weapon.get("ammo") == 0 else "EN LOW"
-    return None
+    return weapon_use_error(attacker, weapon)
 
 
 def attackable_count_from(unit, x, y, units):
@@ -387,6 +396,10 @@ def resolve_attack(attacker, defender, special=False, weapon=None, roll=0,
         cost = weapon.get("en_cost", 0)
         if cost:
             attacker["en"] -= cost
+        # Charge changes only on a resolved legal strike, even on a miss.
+        if "charge" in attacker:
+            attacker["charge"] = (0 if weapon.get("finisher")
+                                  else min(CHARGE_MAX, attacker["charge"]+1))
     if mark_acted:
         commit_move(attacker)
         attacker["acted"] = True

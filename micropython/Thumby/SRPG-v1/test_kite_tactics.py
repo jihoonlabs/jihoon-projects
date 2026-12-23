@@ -64,6 +64,7 @@ class KiteTacticsTests(unittest.TestCase):
         self.command("MOVE")
         self.cursor_to(5, 0)
         self.press("A")
+        kite["charge"] = 2  # isolate range and positioning with a charged sniper
         self.attack(kite, 3, scout)
         self.assertEqual(scout["hp"], 165)
         self.assertEqual(kite["weapons"][-1]["ammo"], 1)

@@ -18,7 +18,7 @@ from campaign import (ARMOR_STEP, CHECKPOINT_KEY, EN_STEP, EVADE_STEP, HIT_STEP,
                       stage_units, upgrade_accuracy, upgrade_armor, upgrade_en,
                       upgrade_evasion, upgrade_hp, checkpoint_data, valid_checkpoint)
 from rules import (BASE_MAX_HP, BASE_TILE, MAP_HEIGHT,
-                   MAP_WIDTH, MEDIUM, AI_XP_STEP, AI_LEVEL_CAP, ai_level, SKILLS, SKILL_BONUS, SUPPORT_EN_COST, activate_skill, apply_support, alive_units, attack_target_error, attackable_count_from,
+                   MAP_WIDTH, MEDIUM, CHARGE_MAX, weapon_use_error, AI_XP_STEP, AI_LEVEL_CAP, ai_level, SKILLS, SKILL_BONUS, SUPPORT_EN_COST, activate_skill, apply_support, alive_units, attack_target_error, attackable_count_from,
                    can_use_skill, can_target_weapon, can_use_weapon, commit_move, preview_move, undo_move,
                    damage_for, find_ship, hit_percent, in_range, mission_result, reachable_tiles,
                    resolve_attack, resolve_base_attack, reset_turn, support_preview, terrain_armor, terrain_evasion, threat_tile_mask, unit_at, uses_energy)
@@ -167,9 +167,13 @@ def draw_weapon_menu():
         for target in units:
             if attack_target_error(selected_unit,target,active) is None:
                 count += 1
-        header = selected_unit["id"] + " " + resource + " T" + str(count)
+        if "charge" in selected_unit:
+            resource = "A" if selected_unit["max_en"] == 0 else "E"+str(selected_unit["en"])
+            header = "C"+str(selected_unit["charge"])+"/"+str(CHARGE_MAX)+" "+resource+" T"+str(count)
+        else:
+            header = selected_unit["id"] + " " + resource + " T" + str(count)
     else:
-        header = "NO AMMO" if active.get("ammo") == 0 else "EN LOW"
+        header = weapon_use_error(selected_unit, active)
     draw_text(header, 1, 0)
     for index, weapon in enumerate(weapons):
         y = 8 + index * 8
@@ -362,6 +366,9 @@ def draw_map():
         if selected_unit.get("move_origin") is not None:
             display.drawFilledRectangle(0,16,35,8,0)
             draw_text("B:REV",1,16)
+        if "charge" in selected_unit:
+            display.drawFilledRectangle(0,32,35,8,0)
+            draw_text("C"+str(selected_unit["charge"])+"/"+str(CHARGE_MAX),1,32)
         for index, command in enumerate(COMMANDS):
             y = index * 8
             label = COMMAND_LABELS[index]
@@ -950,7 +957,7 @@ def draw_reaction():
     display = thumby.display
     display.fill(0)
     if state == STATE_COUNTER_WEAPON:
-        draw_text("COUNTER", 1, 0)
+        draw_text("CTR C"+str(attack_target["charge"])+"/"+str(CHARGE_MAX) if "charge" in attack_target else "COUNTER", 1, 0)
         for i, weapon in enumerate(counter_options):
             marker = ">" if i == weapon_index else " "
             chance = str(hit_percent(attack_target, selected_unit, weapon, terrain))

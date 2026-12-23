@@ -71,7 +71,8 @@ class MovePreviewTests(unittest.TestCase):
         self.scout=next(u for u in game.units if u["id"]=="E1")
         self.select_kite()
         self.press("RRA")
-        self.press("DADDDA") # ATK, choose sniper, target
+        self.kite["charge"] = 2
+        self.press("DADDDA") # ATK, choose charged sniper, target
         self.assertEqual(game.state,game.STATE_TARGET)
         game.cursor_x,game.cursor_y=self.scout["x"],self.scout["y"]
         self.press("A")

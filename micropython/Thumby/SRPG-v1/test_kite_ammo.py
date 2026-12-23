@@ -55,6 +55,7 @@ class KiteAmmoTests(unittest.TestCase):
         snipe = self.kite["weapons"][-1]
         hp = self.scout["hp"]
         for count in (1, 0):
+            self.kite["charge"] = 2
             self.assertEqual(resolve_attack(self.kite, self.scout, weapon=snipe, roll=99), 0)
             self.assertEqual(snipe["ammo"], count)
             self.assertEqual(self.scout["hp"], hp)
@@ -70,6 +71,7 @@ class KiteAmmoTests(unittest.TestCase):
     def test_sniper_animation_skip_spends_one_round_before_or_after_impact(self):
         for frames in (0, 12, 50):
             self.reset_game()
+            self.kite["charge"] = 2
             game.selected_unit, game.selected_weapon = self.kite, self.kite["weapons"][-1]
             game.cursor_x, game.cursor_y = self.scout["x"], self.scout["y"]
             game.state = game.STATE_TARGET

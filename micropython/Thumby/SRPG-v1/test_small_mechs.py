@@ -83,6 +83,7 @@ class SmallMechTests(unittest.TestCase):
         target = dict(x=kite["x"] + 5, y=kite["y"], hp=500, armor=50, guard=50)
         self.assertFalse(in_range(kite, target, kite["weapons"][2]))
         self.assertTrue(in_range(kite, target, finish))
+        kite["charge"] = 2
         self.assertEqual(resolve_attack(kite, target, weapon=finish), 175)
         self.assertEqual((kite["en"], finish["ammo"]), (0, 1))
         self.assertEqual(allies["RV"]["weapons"][-1]["name"], "BIT")

@@ -122,6 +122,7 @@ class BattlePolishTests(unittest.TestCase):
 
     def test_salvo_preparation_and_three_lanes_do_not_change_damage_or_en(self):
         rz=next(u for u in game.units if u["id"]=="RZ")
+        rz["charge"]=2
         defender=next(u for u in game.units if u["team"]=="enemy")
         weapon=rz["weapons"][-1]
         game.queue_attack(rz,defender,weapon)
@@ -142,6 +143,7 @@ class BattlePolishTests(unittest.TestCase):
 
     def test_salvo_skip_from_preparation_only_pays_once(self):
         rz=next(u for u in game.units if u["id"]=="RZ")
+        rz["charge"]=2
         defender=next(u for u in game.units if u["team"]=="enemy")
         game.queue_attack(rz,defender,rz["weapons"][-1])
         game.attack_phase=5

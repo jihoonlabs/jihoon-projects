@@ -94,6 +94,7 @@ class SRPGMenuTests(unittest.TestCase):
     def test_weapon_selection_uses_selected_range_and_power_in_combat(self):
         game.units = create_units()
         game.selected_unit = game.units[1]
+        game.selected_unit["charge"] = 2
         target = game.units[-1]
         target["x"], target["y"] = 3, 4
         game.cursor_x, game.cursor_y = game.selected_unit["x"], game.selected_unit["y"]
@@ -132,6 +133,7 @@ class SRPGMenuTests(unittest.TestCase):
             game.update_attack()
         self.assertEqual(game.attack_phase, 2)
 
+        game.selected_unit["charge"] = 2
         game.start_attack(game.selected_unit["weapons"][-1])
         self.assertEqual(game.attack_phase, 0)
         self.assertTrue(game.attack_is_special)

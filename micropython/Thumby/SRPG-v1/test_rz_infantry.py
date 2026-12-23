@@ -27,6 +27,7 @@ class RZInfantryTests(unittest.TestCase):
     def test_salvo_spends_en_ammo_refills_and_no_en_blocks_only_finisher(self):
         salvo = self.rz["weapons"][-1]
         self.assertEqual((salvo["effect"], salvo["en_cost"]), ("SALVO", 12))
+        self.rz["charge"] = 2
         self.assertGreater(resolve_attack(self.rz, self.target, weapon=salvo), 0)
         self.assertEqual(self.rz["en"], 18)
         self.rz["en"] = 0

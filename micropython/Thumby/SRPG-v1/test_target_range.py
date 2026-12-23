@@ -49,6 +49,7 @@ class TargetRangeTests(unittest.TestCase):
         self.assertIn("SMG R2 T1",[t for t,_,_ in fake_display.text])
 
     def test_sniper_reach_ammo_and_camera_pan(self):
+        self.kite["charge"]=2
         game.selected_weapon=self.kite["weapons"][-1]
         game.cursor_x,game.cursor_y=8,1
         marks,_=self.markers()
@@ -82,14 +83,14 @@ class TargetRangeTests(unittest.TestCase):
         game.state=game.STATE_WEAPONS
         game.weapon_index=0
         game.draw_weapon_menu()
-        self.assertIn("RK AMMO T0",[t for t,_,_ in fake_display.text])
+        self.assertIn("C0/2 A T0",[t for t,_,_ in fake_display.text])
         self.press("A")  # dagger cannot hit the airborne foe
         self.assertEqual((game.cursor_x,game.cursor_y),(4,2))
         self.press("B")
         self.assertEqual(game.state,game.STATE_WEAPONS)
         self.press("D")
         game.draw_weapon_menu()
-        self.assertIn("RK AMMO T1",[t for t,_,_ in fake_display.text])
+        self.assertIn("C0/2 A T1",[t for t,_,_ in fake_display.text])
         self.press("A")
         self.assertEqual((game.cursor_x,game.cursor_y),(self.foe["x"],self.foe["y"]))
         with patch.object(fake_display,"drawFilledRectangle") as fill:

@@ -26,6 +26,7 @@ class EnergyTests(unittest.TestCase):
         for unit, cost in ((create_units()[0], 12), (create_units()[1], 15)):
             target = stage_units(0, {})[-1]
             special = unit["weapons"][-1]
+            unit["charge"] = 2
             unit["en"] = cost - 1
             original_hp = target["hp"]
             self.assertFalse(can_use_weapon(unit, special))
@@ -77,6 +78,7 @@ class EnergyTests(unittest.TestCase):
 
     def prep_weapon(self):
         unit = game.units[0]
+        unit["charge"] = 2
         target = game.units[-1]
         target["x"], target["y"] = unit["x"] + 1, unit["y"]
         game.selected_unit = unit

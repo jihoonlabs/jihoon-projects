@@ -107,6 +107,7 @@ class SRPGRulesTests(unittest.TestCase):
         defender["hp"] = defender["max_hp"]
         defender["x"] = 5
         self.assertTrue(in_range(attacker, defender, finisher))
+        attacker["charge"] = 2
         self.assertEqual(resolve_attack(attacker, defender, weapon=finisher), 234)
 
     def test_mission_result_distinguishes_victory_defeat_and_ongoing(self):

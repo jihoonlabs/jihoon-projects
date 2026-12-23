@@ -35,6 +35,8 @@ class SizeBalanceTests(unittest.TestCase):
         artillery = next(u for u in roster if u.get("role") == "artillery")
         weapon = kite["weapons"][-1]
         self.assertEqual((scout["size"], artillery["size"]), (SMALL, LARGE))
+        kite["charge"] = 2
         self.assertEqual(resolve_attack(kite, scout, weapon=weapon), 195)
+        kite["charge"] = 2
         self.assertEqual(resolve_attack(kite, artillery, weapon=weapon), 156)
         self.assertEqual(weapon["ammo"], 0)

@@ -68,7 +68,7 @@ class KiteReactionTests(unittest.TestCase):
                 self.assert_screen_fits()
                 self.press("A")
                 self.assertEqual([w["name"] for w in game.counter_options],
-                                 ["BURST", "AIM PISTOL", "SNIPE"])
+                                 ["BURST", "AIM PISTOL"])
                 game.draw_reaction()
                 self.assert_screen_fits()
                 self.press("B")
@@ -121,6 +121,7 @@ class KiteReactionTests(unittest.TestCase):
 
     def test_only_sniper_can_reach_artillery_and_zero_ammo_disables_counter(self):
         self.scout.update(role="artillery", airborne=False)
+        self.kite["charge"] = 2
         self.setup_exchange(distance=4)
         self.assertEqual([w["name"] for w in game.counter_options], ["SNIPE"])
         self.kite["weapons"][-1]["ammo"] = 0
