@@ -1,6 +1,6 @@
 """Stage layouts and route rules for the campaign prototype."""
 from enemy_ai import place_roles
-from rules import MAP_HEIGHT, MAP_TERRAIN, MAP_WIDTH, MECH_SIZES, create_units, uses_energy
+from rules import MAP_HEIGHT, MAP_TERRAIN, MAP_WIDTH, MECH_SIZES, AI_XP_CAP, award_experience, create_units, uses_energy
 
 HP_CAP = 10
 HP_STEP = 50
@@ -116,7 +116,7 @@ def stage_terrain(index, route):
 
 
 def stage_units(index, levels, route="REAL", energy_levels=None, armor_levels=None,
-                accuracy_levels=None, evasion_levels=None):
+                accuracy_levels=None, evasion_levels=None, experience=None):
     positions = stage_layout(index, route)[2]
     roster = create_units()
     allies = [u for u in roster if u["team"] == "ally"
@@ -140,24 +140,33 @@ def stage_units(index, levels, route="REAL", energy_levels=None, armor_levels=No
             unit["accuracy"] += accuracy_levels.get(unit["id"], 0) * HIT_STEP
         if evasion_levels:
             unit["evasion"] += evasion_levels.get(unit["id"], 0) * EVADE_STEP
+        if experience:
+            award_experience(unit,experience.get(unit["id"],0))
     return allies + enemies
 
 # Stage-boundary checkpoint only: no mutable combat state or random rolls.
-CHECKPOINT_VERSION = 1
+CHECKPOINT_VERSION = 2
 CHECKPOINT_KEY = "campaign_review_v1"
 
 
-def checkpoint_data(route_index, index, levels):
+def checkpoint_data(route_index, index, levels, experience=None):
     return [CHECKPOINT_VERSION, route_index, index,
-            [dict(group) for group in levels]]
+            [dict(group) for group in levels],dict(experience or {})]
 
 
 def valid_checkpoint(data):
-    if not isinstance(data, list) or len(data) != 4:
+    if not isinstance(data, list) or len(data) not in (4,5):
         return False
-    version, route, index, levels = data
-    if type(version) != int or version != CHECKPOINT_VERSION:
+    version, route, index, levels = data[:4]
+    if type(version) != int or (version,len(data)) not in ((1,4),(CHECKPOINT_VERSION,5)):
         return False
+    if version == CHECKPOINT_VERSION:
+        xp = data[4]
+        if not isinstance(xp,dict):
+            return False
+        for uid,value in xp.items():
+            if (uid != "SH" and uid not in MECH_SIZES) or type(value)!=int or not 0<=value<=AI_XP_CAP:
+                return False
     if type(route) != int or not 0 <= route < len(ROUTES):
         return False
     if type(index) != int or not 0 <= index < STAGE_COUNT:

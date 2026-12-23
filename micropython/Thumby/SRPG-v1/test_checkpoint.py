@@ -40,6 +40,7 @@ class CheckpointTests(unittest.TestCase):
         game.load_checkpoint()
         for option in game.UPGRADE_OPTIONS:
             option[3].clear()
+        game.experience.clear()
         game.route_index = 0
         game.state = game.STATE_TITLE
 
@@ -49,6 +50,7 @@ class CheckpointTests(unittest.TestCase):
         game.save_failed = False
         for option in game.UPGRADE_OPTIONS:
             option[3].clear()
+        game.experience.clear()
         game.route_index = 0
         game.start_mission(0)
 
@@ -65,14 +67,14 @@ class CheckpointTests(unittest.TestCase):
         self.press("A")
         self.assertEqual(self.backend.name,"ThumbySRPG")
         self.assertEqual(self.backend.writes,1)
-        self.assertEqual(game.checkpoint[:3],[1,1,0])
+        self.assertEqual(game.checkpoint[:3],[2,1,0])
         game.state = game.STATE_VICTORY
         self.press("A")
         self.press("A")  # HP purchase, not yet persisted
         self.assertEqual(self.backend.writes,1)
         self.press("B")  # deploy stage two
         self.assertEqual(self.backend.writes,2)
-        self.assertEqual(game.checkpoint[:3],[1,1,1])
+        self.assertEqual(game.checkpoint[:3],[2,1,1])
         self.assertEqual(game.hp_levels,{"SG":1})
         game.units[0]["hp"] = 1
         game.state = game.STATE_DEFEAT
@@ -80,6 +82,7 @@ class CheckpointTests(unittest.TestCase):
         self.assertEqual(self.backend.writes,2)
         # New application session reloads from persisted storage.
         game.hp_levels.clear()
+        game.experience.clear()
         game.route_index = 0
         game.state = game.STATE_TITLE
         game.load_checkpoint()
@@ -103,7 +106,7 @@ class CheckpointTests(unittest.TestCase):
         self.press("A")
         self.assertEqual((game.route_index,game.mission_index),(1,0))
         self.assertEqual(game.hp_levels,{})
-        self.assertEqual(game.checkpoint[:3],[1,1,0])
+        self.assertEqual(game.checkpoint[:3],[2,1,0])
 
     def test_final_clear_restores_title_without_checkpoint(self):
         self.press("A")

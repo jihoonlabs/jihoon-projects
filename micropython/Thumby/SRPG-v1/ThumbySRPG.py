@@ -18,7 +18,7 @@ from campaign import (ARMOR_STEP, CHECKPOINT_KEY, EN_STEP, EVADE_STEP, HIT_STEP,
                       stage_units, upgrade_accuracy, upgrade_armor, upgrade_en,
                       upgrade_evasion, upgrade_hp, checkpoint_data, valid_checkpoint)
 from rules import (BASE_MAX_HP, BASE_TILE, MAP_HEIGHT,
-                   MAP_WIDTH, MEDIUM, SKILLS, SKILL_BONUS, SUPPORT_EN_COST, activate_skill, apply_support, alive_units, attack_target_error, attackable_count_from,
+                   MAP_WIDTH, MEDIUM, AI_XP_STEP, AI_LEVEL_CAP, ai_level, SKILLS, SKILL_BONUS, SUPPORT_EN_COST, activate_skill, apply_support, alive_units, attack_target_error, attackable_count_from,
                    can_use_skill, can_target_weapon, can_use_weapon, commit_move, preview_move, undo_move,
                    damage_for, find_ship, hit_percent, in_range, mission_result, reachable_tiles,
                    resolve_attack, resolve_base_attack, reset_turn, support_preview, terrain_armor, terrain_evasion, threat_tile_mask, unit_at, uses_energy)
@@ -69,6 +69,7 @@ armor_levels = {}
 deployed_armor_levels = {}
 accuracy_levels, deployed_accuracy_levels = {}, {}
 evasion_levels, deployed_evasion_levels = {}, {}
+experience = {}  # experience committed at confirmed stage deployments
 # Display label, stat key, per-level increase, purchased and deployed levels.
 UPGRADE_OPTIONS = (
     ("HP", "max_hp", HP_STEP, hp_levels, deployed_hp_levels, upgrade_hp),
@@ -193,7 +194,8 @@ def draw_weapon_menu():
 def draw_status_screen(unit):
     display = thumby.display
     display.fill(0)
-    draw_text(unit["id"] + " " + unit["kind"] + " " + "SML"[unit.get("size", MEDIUM)], 1, 0)
+    kind = {"REAL":"R","SUPER":"S","SHIP":"B"}[unit["kind"]]
+    draw_text(unit["id"]+" "+kind+" "+"SML"[unit.get("size",MEDIUM)]+" L"+str(ai_level(unit)),1,0)
     draw_text("HP" + str(unit["hp"]) + "/" + str(unit["max_hp"]), 1, 8)
     if unit["max_en"]:
         draw_text("EN " + str(unit["en"]) + "/" + str(unit["max_en"]), 1, 16)
@@ -352,6 +354,11 @@ def draw_map():
         display.drawFilledRectangle(0,0,overlay_x,16,0)
         draw_text(selected_unit["id"], 1, 0)
         draw_text(str(selected_unit["hp"]), 1, 8)
+        level = ai_level(selected_unit)
+        xp_label = "L"+str(level) if level==AI_LEVEL_CAP else "L"+str(level)+" X"+str(selected_unit.get("xp",0)%AI_XP_STEP)
+        label_y = 24 if selected_unit.get("move_origin") is not None else 16
+        display.drawFilledRectangle(0,label_y,35,8,0)
+        draw_text(xp_label,1,label_y)
         if selected_unit.get("move_origin") is not None:
             display.drawFilledRectangle(0,16,35,8,0)
             draw_text("B:REV",1,16)
@@ -610,7 +617,8 @@ def draw_battle_gauges(display, unit, x, weapon=None):
     hp = max(0, min(unit["max_hp"], unit["hp"]))
     en = max(0, min(unit.get("max_en", 0), unit.get("en", 0)))
     max_hp = max(1, unit["max_hp"])
-    draw_text(unit["id"], x, 0, 0)
+    label = unit["id"]+("L"+str(ai_level(unit)) if unit["team"]=="ally" else "")
+    draw_text(label, x, 0, 0)
     draw_text("HP", x, 8, 0)
     display.drawRectangle(x + 14, 10, 20, 3, 0)
     display.drawFilledRectangle(x + 15, 11, hp * 18 // max_hp, 1, 0)
@@ -1356,7 +1364,7 @@ def store_checkpoint(index):
     global checkpoint, save_failed
     if save_backend is None:
         return
-    data = checkpoint_data(route_index, index, [opt[3] for opt in UPGRADE_OPTIONS])
+    data = checkpoint_data(route_index, index, [opt[3] for opt in UPGRADE_OPTIONS],experience)
     try:
         save_backend.setItem(CHECKPOINT_KEY, data)
         save_backend.save(True)
@@ -1385,10 +1393,14 @@ def resume_checkpoint():
     for option, group in zip(UPGRADE_OPTIONS, checkpoint[3]):
         option[3].clear()
         option[3].update(group)
+    experience.clear()
+    if len(checkpoint)==5:
+        experience.update(checkpoint[4])
     start_mission(checkpoint[2])
 
 
 def begin_new_campaign():
+    experience.clear()
     for option in UPGRADE_OPTIONS:
         option[3].clear()
     start_mission(0)
@@ -1409,7 +1421,7 @@ def start_mission(index):
     route = ROUTES[route_index]
     terrain = stage_terrain(index, route)
     units = stage_units(index, hp_levels, route, en_levels, armor_levels,
-                        accuracy_levels, evasion_levels)
+                        accuracy_levels, evasion_levels,experience)
     for _, _, _, purchased, deployed, _ in UPGRADE_OPTIONS:
         deployed.clear()
         deployed.update(purchased)
@@ -1443,6 +1455,8 @@ def handle_intermission_input():
         _, _, _, purchased, _, upgrade = UPGRADE_OPTIONS[intermission_stat]
         upgrade(purchased, allies[intermission_index])
     elif thumby.buttonB.justPressed():
+        for unit in allies:
+            experience[unit["id"]] = unit["xp"]
         start_mission(mission_index + 1)
         store_checkpoint(mission_index)
 
@@ -1457,7 +1471,7 @@ def draw_intermission():
     value = unit[key] + (level - deployed.get(unit_id, 0)) * step
     button = "EN:N/A" if label == "EN" and not uses_energy(unit) else "A:+" + label
     draw_text("INTERMISSION", 0, 0)
-    draw_text("< " + unit_id + " >  U/D", 1, 9)
+    draw_text(unit_id+" L"+str(ai_level(unit))+" U/D",1,9)
     prefix = label if label in ("HIT", "EVA") else label[0]
     draw_text(prefix + str(value) + " L" + str(level) + "/10", 0, 18)
     draw_text("SAVE ERROR" if save_failed else "L/R STAT", 1, 25)
@@ -1528,6 +1542,7 @@ def update():
         else:
             for _, _, _, purchased, _, _ in UPGRADE_OPTIONS:
                 purchased.clear()
+            experience.clear()
             clear_checkpoint()
             state = STATE_TITLE
     elif state == STATE_INTERMISSION:

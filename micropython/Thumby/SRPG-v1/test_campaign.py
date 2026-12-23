@@ -9,6 +9,7 @@ from test_ui import fake_display, fake_thumby, game
 class CampaignTests(unittest.TestCase):
     def setUp(self):
         game.hp_levels.clear()
+        game.experience.clear()
         game.route_index = 0
         game.start_mission(0)
 
@@ -106,17 +107,17 @@ class CampaignTests(unittest.TestCase):
         self.assertEqual(game.units[0]["hp"], 550)
         self.clear()
         self.press("A")
-        self.assertIn("H550 L1/10", self.rendered_text())
+        self.assertIn("H570 L1/10", self.rendered_text())
         self.press("A")
-        self.assertIn("H600 L2/10", self.rendered_text())
+        self.assertIn("H620 L2/10", self.rendered_text())
         self.press("B")
-        self.assertEqual(game.units[0]["hp"], 600)
+        self.assertEqual(game.units[0]["hp"], 620)
 
     def test_ship_upgrade_and_retry_preserve_route_and_hp(self):
         self.clear()
         self.press("A")
         self.press("U")
-        self.assertIn("< SH >  U/D", self.rendered_text())
+        self.assertIn("SH L1 U/D", self.rendered_text())
         self.press("A")
         self.press("B")
         self.assertEqual(game.base_hp, 1050)
@@ -141,7 +142,8 @@ class CampaignTests(unittest.TestCase):
                     self.assertEqual(kinds, {route, "SHIP"} if index < OPENING_COUNT
                                      else {"REAL", "SUPER", "SHIP"})
                     first = next(u for u in game.units if u["id"] == first_id)
-                    self.assertEqual(first["hp"], 500 if index == 0 else 550)
+                    fought = index if route=="REAL" else min(index,OPENING_COUNT)
+                    self.assertEqual(first["hp"],500+(50 if index else 0)+20*(fought*3//4))
                     self.clear()
                     if index == STAGE_COUNT - 1:
                         self.assertIn("ROUTE CLEAR", self.rendered_text())

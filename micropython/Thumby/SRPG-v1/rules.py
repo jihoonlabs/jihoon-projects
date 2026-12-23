@@ -13,6 +13,10 @@ COVER_EVADE = -5
 SUPPORT_EN_COST = 8
 SUPPORT_HP = 120
 SUPPORT_EN = 10
+AI_LEVEL_CAP = 10
+AI_XP_STEP = 4
+AI_XP_CAP = (AI_LEVEL_CAP-1)*AI_XP_STEP
+AI_HP_STEP = 20
 MECH_SIZES = {
     "RV": SMALL, "RZ": MEDIUM, "RF": LARGE, "RK": SMALL,
     "SG": LARGE, "SM": MEDIUM, "ST": SMALL, "SB": SMALL,
@@ -120,7 +124,7 @@ def create_units():
                        "en": en, "max_en": en, "armor": armor,
                        "mobility": mobility, "accuracy": 0,
                        "evasion": evasion, "attack": 200, "move": move,
-                       "range": 2, "guard": armor, "weapons": weapons,
+                       "range": 2, "guard": armor, "weapons": weapons, "xp": 0,
                        "moved": False, "acted": False})
     # The battleship doubles as the protected base and a long-range support unit.
     allies.append({"id": "SH", "team": "ally", "kind": "SHIP",
@@ -130,7 +134,7 @@ def create_units():
                    "range": 5, "guard": 100,
                    "weapons": [{"name": "CANNON", "short": "CANN",
                                 "power": 260, "range": 5, "style": "beam"}],
-                   "moved": False, "acted": False})
+                   "moved": False, "acted": False, "xp": 0})
     enemies = [
         {"id": "E1", "team": "enemy", "kind": "ENEMY", "x": 8, "y": 1},
         {"id": "E2", "team": "enemy", "kind": "ENEMY", "x": 9, "y": 3},
@@ -279,6 +283,23 @@ def attackable_count_from(unit, x, y, units):
 
 
 
+def ai_level(unit):
+    return 1 + min(AI_LEVEL_CAP-1, unit.get("xp",0)//AI_XP_STEP)
+
+
+def award_experience(unit, points):
+    """Apply only new level increments; no growth for enemies or beyond cap."""
+    if unit["team"] != "ally" or "xp" not in unit or points <= 0:
+        return
+    old = ai_level(unit)
+    unit["xp"] = min(AI_XP_CAP, unit["xp"]+points)
+    gained = ai_level(unit)-old
+    if gained:
+        unit["max_hp"] += AI_HP_STEP*gained
+        unit["hp"] += AI_HP_STEP*gained
+        unit["accuracy"] = unit.get("accuracy",0)+gained
+
+
 def support_preview(ship, target):
     """Return replenishment amounts, or None if support is not legal/useful."""
     if (ship["kind"] != "SHIP" or ship["team"] != "ally" or ship["hp"] <= 0
@@ -286,8 +307,9 @@ def support_preview(ship, target):
             or target is ship or target["team"] != "ally" or target["hp"] <= 0
             or abs(ship["x"]-target["x"])+abs(ship["y"]-target["y"]) != 1):
         return None
-    hp = min(SUPPORT_HP, max(0, target["max_hp"]-target["hp"]))
-    en = min(SUPPORT_EN, max(0, target["max_en"]-target["en"]))
+    growth = ai_level(ship)-1
+    hp = min(SUPPORT_HP+10*growth, max(0, target["max_hp"]-target["hp"]))
+    en = min(SUPPORT_EN+growth, max(0, target["max_en"]-target["en"]))
     ammo = sum(1 for w in target["weapons"] if "max_ammo" in w and w["ammo"] < w["max_ammo"])
     return (hp,en,ammo) if hp or en or ammo else None
 
@@ -304,6 +326,7 @@ def apply_support(ship, target):
             weapon["ammo"] += 1
     ship["en"] -= SUPPORT_EN_COST
     ship["acted"] = True
+    award_experience(ship,1)
     return True
 
 
@@ -379,7 +402,10 @@ def resolve_attack(attacker, defender, special=False, weapon=None, roll=0,
     damage = damage_for(attacker, defender, power, terrain)
     if guarding:
         damage = max(1, damage // 2)
+    was_alive = defender["hp"] > 0
     defender["hp"] = max(0, defender["hp"] - damage)
+    if was_alive:
+        award_experience(attacker,1+(2 if defender["hp"]==0 else 0))
     return damage
 
 
