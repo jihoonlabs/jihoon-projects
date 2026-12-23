@@ -1,6 +1,6 @@
 """Stage layouts and route rules for the campaign prototype."""
 from enemy_ai import place_roles
-from rules import MAP_HEIGHT, MAP_TERRAIN, MAP_WIDTH, create_units, uses_energy
+from rules import MAP_HEIGHT, MAP_TERRAIN, MAP_WIDTH, MECH_SIZES, create_units, uses_energy
 
 HP_CAP = 10
 HP_STEP = 50
@@ -136,3 +136,35 @@ def stage_units(index, levels, route="REAL", energy_levels=None, armor_levels=No
         if evasion_levels:
             unit["evasion"] += evasion_levels.get(unit["id"], 0) * EVADE_STEP
     return allies + enemies
+
+# Stage-boundary checkpoint only: no mutable combat state or random rolls.
+CHECKPOINT_VERSION = 1
+CHECKPOINT_KEY = "campaign_review_v1"
+
+
+def checkpoint_data(route_index, index, levels):
+    return [CHECKPOINT_VERSION, route_index, index,
+            [dict(group) for group in levels]]
+
+
+def valid_checkpoint(data):
+    if not isinstance(data, list) or len(data) != 4:
+        return False
+    version, route, index, levels = data
+    if type(version) != int or version != CHECKPOINT_VERSION:
+        return False
+    if type(route) != int or not 0 <= route < len(ROUTES):
+        return False
+    if type(index) != int or not 0 <= index < STAGE_COUNT:
+        return False
+    if not isinstance(levels, list) or len(levels) != 5:
+        return False
+    for group in levels:
+        if not isinstance(group, dict):
+            return False
+        for uid, level in group.items():
+            if (uid != "SH" and uid not in MECH_SIZES) or type(level) != int or not 0 <= level <= HP_CAP:
+                return False
+    if levels[1].get("RK", 0):
+        return False
+    return True

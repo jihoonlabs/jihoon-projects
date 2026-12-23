@@ -13,10 +13,10 @@ from assets import (ENEMY_BATTLE, ENEMY_ICON, REAL_BATTLE, REAL_CUTIN,
                     REAL_ICON, SHIP_BATTLE, SHIP_CUTIN, SHIP_ICON,
                     SUPER_BATTLE, SUPER_CUTIN, SUPER_ICON, CUSTOM_BATTLE)
 from assets import draw_bitmap
-from campaign import (ARMOR_STEP, EN_STEP, EVADE_STEP, HIT_STEP, HP_CAP,
+from campaign import (ARMOR_STEP, CHECKPOINT_KEY, EN_STEP, EVADE_STEP, HIT_STEP, HP_CAP,
                       HP_STEP, ROUTES, STAGE_COUNT, stage_terrain, stage_title,
                       stage_units, upgrade_accuracy, upgrade_armor, upgrade_en,
-                      upgrade_evasion, upgrade_hp)
+                      upgrade_evasion, upgrade_hp, checkpoint_data, valid_checkpoint)
 from rules import (BASE_MAX_HP, BASE_TILE, MAP_HEIGHT,
                    MAP_WIDTH, MEDIUM, alive_units, can_target_weapon, can_use_weapon,
                    damage_for, hit_percent, in_range, mission_result, reachable_tiles,
@@ -41,6 +41,7 @@ STATE_STATUS = 9
 STATE_INTERMISSION = 10
 STATE_REACTION = 11
 STATE_COUNTER_WEAPON = 12
+STATE_NEW_CONFIRM = 13
 
 REACTIONS = ("COUNTER", "GUARD", "EVADE")
 EVADE_PENALTY = 25
@@ -70,6 +71,9 @@ terrain = stage_terrain(0, ROUTES[0])
 units = stage_units(0, hp_levels, ROUTES[0])
 intermission_index = 0
 intermission_stat = 0
+checkpoint = None
+save_backend = None
+save_failed = False
 cursor_x = 1
 cursor_y = 2
 camera_x = 0
@@ -339,12 +343,23 @@ def draw_target_forecast(attacker, target, weapon, cursor_screen_y):
 
 def draw_title():
     display = thumby.display
+    if checkpoint is not None:
+        display.fill(0)
+        draw_text("SRPG ROUTE",6,1)
+        draw_text(">REAL SUPER" if route_index == 0 else " REAL>SUPER",3,10)
+        saved = ROUTES[checkpoint[1]][0] + str(checkpoint[2]+1)
+        draw_text(("SAVE ERR " if save_failed else "SAVED ") + saved,1,20)
+        draw_text("A:NEW B:LOAD",0,31)
+        return
     draw_hangar_background()
     display.drawRectangle(3, 4, 66, 31, 1)
     display.drawFilledRectangle(6, 7, 60, 27, 0)
     draw_text("SRPG ROUTE", 6, 9)
     draw_text(">REAL SUPER" if route_index == 0 else " REAL>SUPER", 3, 18)
-    draw_text("L/R A:GO", 12, 27)
+    if save_failed:
+        draw_text("SAVE ERROR",6,27)
+    else:
+        draw_text("L/R A:GO", 12, 27)
 
 
 class BattleDisplay:
@@ -1026,6 +1041,67 @@ def handle_target_input():
         start_attack(selected_weapon)
 
 
+def load_checkpoint():
+    """Optional hardware save support; an unreadable save never prevents play."""
+    global save_backend, checkpoint, save_failed
+    checkpoint, save_backend, save_failed = None, None, False
+    try:
+        backend = thumby.saveData
+        backend.setName("ThumbySRPG")
+        save_backend = backend
+        data = backend.getItem(CHECKPOINT_KEY)
+        if valid_checkpoint(data):
+            checkpoint = data
+        elif data is not None:
+            save_failed = True
+    except (AttributeError, OSError, TypeError, ValueError):
+        save_failed = True
+
+
+def store_checkpoint(index):
+    global checkpoint, save_failed
+    if save_backend is None:
+        return
+    data = checkpoint_data(route_index, index, [opt[3] for opt in UPGRADE_OPTIONS])
+    try:
+        save_backend.setItem(CHECKPOINT_KEY, data)
+        save_backend.save(True)
+        checkpoint, save_failed = data, False
+    except (OSError, TypeError, ValueError):
+        save_failed = True
+
+
+def clear_checkpoint():
+    global checkpoint, save_failed
+    if save_backend is None:
+        return
+    try:
+        save_backend.delItem(CHECKPOINT_KEY)
+        save_backend.save(True)
+        checkpoint, save_failed = None, False
+    except (OSError, TypeError, ValueError):
+        save_failed = True
+
+
+def resume_checkpoint():
+    global route_index
+    if not valid_checkpoint(checkpoint):
+        return
+    route_index = checkpoint[1]
+    for option, group in zip(UPGRADE_OPTIONS, checkpoint[3]):
+        option[3].clear()
+        option[3].update(group)
+    start_mission(checkpoint[2])
+
+
+def begin_new_campaign():
+    for option in UPGRADE_OPTIONS:
+        option[3].clear()
+    start_mission(0)
+    store_checkpoint(0)
+
+
+
 def start_mission(index):
     global mission_index, units, terrain, cursor_x, cursor_y, camera_x, camera_y
     global selected_unit, menu_index, attack_target, attack_is_special
@@ -1069,6 +1145,7 @@ def handle_intermission_input():
         upgrade(purchased, allies[intermission_index])
     elif thumby.buttonB.justPressed():
         start_mission(mission_index + 1)
+        store_checkpoint(mission_index)
 
 
 def draw_intermission():
@@ -1084,7 +1161,7 @@ def draw_intermission():
     draw_text("< " + unit_id + " >  U/D", 1, 9)
     prefix = label if label in ("HIT", "EVA") else label[0]
     draw_text(prefix + str(value) + " L" + str(level) + "/10", 0, 18)
-    draw_text("L/R STAT", 1, 25)
+    draw_text("SAVE ERROR" if save_failed else "L/R STAT", 1, 25)
     draw_text(("A:MAX" if level == HP_CAP else button)
               + " B:" + str(mission_index + 2), 1, 32)
 
@@ -1097,8 +1174,18 @@ def update():
             route_index = 0
         elif thumby.buttonR.justPressed():
             route_index = 1
+        elif thumby.buttonB.justPressed() and checkpoint is not None:
+            resume_checkpoint()
         elif thumby.buttonA.justPressed():
-            start_mission(0)
+            if checkpoint is not None:
+                state = STATE_NEW_CONFIRM
+            else:
+                begin_new_campaign()
+    elif state == STATE_NEW_CONFIRM:
+        if thumby.buttonB.justPressed():
+            state = STATE_TITLE
+        elif thumby.buttonA.justPressed():
+            begin_new_campaign()
     elif state == STATE_MAP:
         handle_map_input()
     elif state == STATE_COMMAND:
@@ -1134,6 +1221,7 @@ def update():
         else:
             for _, _, _, purchased, _, _ in UPGRADE_OPTIONS:
                 purchased.clear()
+            clear_checkpoint()
             state = STATE_TITLE
     elif state == STATE_INTERMISSION:
         handle_intermission_input()
@@ -1144,6 +1232,11 @@ def update():
 def render():
     if state == STATE_TITLE:
         draw_title()
+    elif state == STATE_NEW_CONFIRM:
+        thumby.display.fill(0)
+        draw_text("NEW GAME?",9,6)
+        draw_text("REPLACE SAVE",0,16)
+        draw_text("A:YES B:NO",6,29)
     elif state == STATE_ATTACK:
         draw_attack()
     elif state in (STATE_REACTION, STATE_COUNTER_WEAPON):
@@ -1171,6 +1264,7 @@ def render():
 
 
 def main():
+    load_checkpoint()
     gc.collect()
     while True:
         update()
