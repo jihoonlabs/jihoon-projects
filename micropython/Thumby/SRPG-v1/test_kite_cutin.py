@@ -32,7 +32,7 @@ class KiteCutInTests(unittest.TestCase):
             self.assertIs(frame, REAL_FINISHER_CUTINS["RK"])
             self.assertEqual((x, y, width, height, len(frame)), (0, 0, 72, 40, 360))
             self.assertNotEqual(frame, REAL_CUTIN)
-            self.assertIn(("SNIPE", 3, 34), fake_display.text)
+            self.assertIn(("SNIPE", 3, 33), fake_display.text)
         finally:
             del fake_display.blit
             game.attack_weapon = previous_weapon

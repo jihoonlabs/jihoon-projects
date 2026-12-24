@@ -65,7 +65,7 @@ class KiteAnimationTests(unittest.TestCase):
             game.draw_combat_status(self.kite, ship)
         self.assertIn(("400", 37, 16), fake_display.text)
         self.assertIn(("1000", 1, 16), fake_display.text)
-        self.assertIn(("HIT100%", 30, 34), fake_display.text)
+        self.assertIn(("HIT100%", 30, 33), fake_display.text)
         self.assertTrue(all(x + 6 * len(text) <= 72 and y + 6 <= 40
                             for text, x, y in fake_display.text))
 

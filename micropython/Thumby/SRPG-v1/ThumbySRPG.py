@@ -25,6 +25,7 @@ from rules import (BASE_MAX_HP, BASE_TILE, MAP_HEIGHT,
 
 SCREEN_W = 72
 SCREEN_H = 40
+BATTLE_FOOTER_Y = SCREEN_H - 7  # stock 5x7 font below the divider at y=32
 TILE = 8
 VIEW_TILES_W = SCREEN_W // TILE
 VIEW_TILES_H = SCREEN_H // TILE
@@ -584,7 +585,7 @@ def draw_battle_units(attacker, defender, impact=False):
             pulse = 2+t%4
             display.drawRectangle(43-pulse,18-pulse,2*pulse+1,2*pulse+1,0)
             label = "CHARGE"
-        draw_text(label,3,34,0)
+        draw_text(label,3,BATTLE_FOOTER_Y,0)
         return
     if attack_phase == 2:
         if not draw_finisher_fx(display,effect,t,ax):
@@ -619,9 +620,9 @@ def draw_battle_units(attacker, defender, impact=False):
     draw_text(attacker["id"]+">"+defender["id"],1,0,0)
     # Result belongs in the footer, not over the target/explosion.
     if impact:
-        draw_text("-"+str(attack_damage) if landed else "MISS",3,34,0)
+        draw_text("-"+str(attack_damage) if landed else "MISS",3,BATTLE_FOOTER_Y,0)
     else:
-        draw_text(attack_name(attacker),3,34,0)
+        draw_text(attack_name(attacker),3,BATTLE_FOOTER_Y,0)
 
 
 def draw_battle_gauges(display, unit, x, weapon=None):
@@ -656,14 +657,14 @@ def draw_combat_status(attacker, defender, result=False):
     label = attack_weapon["short"] if attack_weapon is not None else "ATK"
     if exchange_leg in (0,1) and reaction_choice != 0:
         label = ("ATK", "GRD", "EVD")[reaction_choice]
-    draw_text(label, 3, 34, 0)
+    draw_text(label, 3, BATTLE_FOOTER_Y, 0)
     if result:
-        draw_text("MISS" if attack_damage == 0 else "-" + str(attack_damage), 42, 34, 0)
+        draw_text("MISS" if attack_damage == 0 else "-" + str(attack_damage), 42, BATTLE_FOOTER_Y, 0)
     else:
         chance = hit_percent(attacker, defender, attack_weapon, terrain)
         if exchange_leg in (0,1) and reaction_choice == 2:
             chance = max(5, chance - EVADE_PENALTY)
-        draw_text("HIT" + str(chance) + "%", 30, 34, 0)
+        draw_text("HIT" + str(chance) + "%", 30, BATTLE_FOOTER_Y, 0)
 
 
 POSE_FRAMES = {}
@@ -766,8 +767,8 @@ def draw_cut_in(attacker):
     display.blit(frame, 0, 0, 72, 40, -1, 0, 0)
     display.drawFilledRectangle(0, 32, 72, 8, 0)
     display.drawLine(0, 32, 71, 32, 1)
-    draw_text(name, 3, 34)
-    draw_text("B", 67, 34)
+    draw_text(name, 3, BATTLE_FOOTER_Y)
+    draw_text("B", 67, BATTLE_FOOTER_Y)
 
 
 def start_attack(weapon):
@@ -1620,7 +1621,7 @@ def render():
         draw_intermission()
     elif state == STATE_DEFEAT:
         thumby.display.fill(0)
-        draw_text("MISSION FAILED", 1, 8)
+        draw_text("MAP " + str(mission_index + 1) + " FAILED", 0, 8)
         draw_text("A:RETRY", 17, 22)
     else:
         draw_map()

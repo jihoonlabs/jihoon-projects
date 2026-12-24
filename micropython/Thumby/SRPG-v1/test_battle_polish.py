@@ -43,7 +43,7 @@ class BoundedDisplay:
 
     def drawText(self, value, x, y, color):
         assert 0 <= x and x + len(value)*6 - 1 <= 72
-        assert y in (0,34)
+        assert y in (0,33)
         self.text.append((value,x,y))
 
 
@@ -74,7 +74,7 @@ class BattlePolishTests(unittest.TestCase):
                                     game.draw_attack()
                                     if phase==3:
                                         result="MISS" if damage==0 else "-195"
-                                        self.assertIn((result,3,34),display.text)
+                                        self.assertIn((result,3,33),display.text)
 
 
     def test_all_mech_and_enemy_action_frames_fit_native_panel(self):

@@ -107,5 +107,5 @@ class KiteTacticsTests(unittest.TestCase):
                 game, "attack_damage", 195):
             fake_display.text = []
             game.draw_combat_status(kite, ship, result=True)
-        self.assertIn(("-195", 42, 34), fake_display.text)
+        self.assertIn(("-195", 42, 33), fake_display.text)
         self.assertTrue(all(x + 6 * len(text) <= 72 for text, x, _ in fake_display.text))
