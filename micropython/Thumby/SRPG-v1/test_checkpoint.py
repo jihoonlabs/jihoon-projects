@@ -166,7 +166,7 @@ class CheckpointTests(unittest.TestCase):
             self.press("D")
         self.press("A")
         game.draw_intermission()
-        self.assertIn("H470 L1/10",[t for t,_,_ in fake_display.text])
+        self.assertIn("HP470 1/10",[t for t,_,_ in fake_display.text])
         self.press("B")
         kite=next(u for u in game.units if u["id"]=="RK")
         self.assertEqual((kite["xp"],ai_level(kite),kite["hp"],kite["max_hp"],kite["charge"]),(4,2,470,470,0))

@@ -1506,14 +1506,17 @@ def draw_intermission():
     label, key, step, purchased, deployed, _ = UPGRADE_OPTIONS[intermission_stat]
     level = purchased.get(unit_id, 0)
     value = unit[key] + (level - deployed.get(unit_id, 0)) * step
-    button = "EN:N/A" if label == "EN" and not uses_energy(unit) else "A:+" + label
-    draw_text("INTERMISSION", 0, 0)
-    draw_text(unit_id+" L"+str(ai_level(unit))+" U/D",1,9)
-    prefix = label if label in ("HIT", "EVA") else label[0]
-    draw_text(prefix + str(value) + " L" + str(level) + "/10", 0, 18)
-    draw_text("SAVE ERROR" if save_failed else "L/R STAT", 1, 25)
-    draw_text(("A:MAX" if level == HP_CAP else button)
-              + " B:" + str(mission_index + 2), 1, 32)
+    if label == "EN" and not uses_energy(unit):
+        preview, button = "EN N/A", "A:-"
+    elif level == HP_CAP:
+        preview, button = "MAX", "A:MAX"
+    else:
+        preview, button = "NEXT"+str(value+step), "A:+"
+    draw_text("UPGRADE "+str(mission_index+1)+">"+str(mission_index+2),0,0)
+    draw_text(unit_id+" L"+str(ai_level(unit))+" U/D",1,8)
+    draw_text(label+str(value)+" "+str(level)+"/"+str(HP_CAP),0,16)
+    draw_text("SAVE ERR" if save_failed else "L/R "+preview,0,24)
+    draw_text(button+" B:NEXT",0,32)
 
 
 def update():

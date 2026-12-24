@@ -48,7 +48,7 @@ class EnergyTests(unittest.TestCase):
         self.press("A")
         self.press("A")
         game.draw_intermission()
-        self.assertIn("E36 L2/10", [row[0] for row in fake_display.text])
+        self.assertIn("EN36 2/10", [row[0] for row in fake_display.text])
         self.press("B")
         self.assertEqual((game.units[0]["en"], game.units[0]["max_en"],
                           game.units[0]["hp"]), (36, 36, 550))

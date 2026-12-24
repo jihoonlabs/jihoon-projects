@@ -51,7 +51,7 @@ class ArmorTests(unittest.TestCase):
         self.press("R")  # HP → EN → ARM
         self.press("A")
         game.draw_intermission()
-        self.assertIn("A60 L1/10", [text for text, _, _ in fake_display.text])
+        self.assertIn("ARM60 1/10", [text for text, _, _ in fake_display.text])
         self.assertTrue(all(x + 6 * len(text) <= 72 and y + 8 <= 40
                             for text, x, y in fake_display.text))
         self.press("B")
@@ -64,7 +64,7 @@ class ArmorTests(unittest.TestCase):
         self.press("R")
         self.press("R")
         game.draw_intermission()
-        self.assertIn("A60 L1/10", [text for text, _, _ in fake_display.text])
+        self.assertIn("ARM60 1/10", [text for text, _, _ in fake_display.text])
         self.press("A")
         self.press("B")
         self.assertEqual(game.units[0]["armor"], 70)

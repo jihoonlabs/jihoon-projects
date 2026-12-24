@@ -57,11 +57,11 @@ class HitTests(unittest.TestCase):
         self.press("L")  # wrap to EVA
         self.press("A")
         game.draw_intermission()
-        self.assertIn("EVA9 L1/10", [text for text, _, _ in fake_display.text])
+        self.assertIn("EVA9 1/10", [text for text, _, _ in fake_display.text])
         self.press("L")
         self.press("A")
         game.draw_intermission()
-        self.assertIn("HIT1 L1/10", [text for text, _, _ in fake_display.text])
+        self.assertIn("HIT1 1/10", [text for text, _, _ in fake_display.text])
         self.press("B")
         self.assertEqual((game.units[0]["accuracy"], game.units[0]["evasion"]), (1, 9))
         self.assertEqual((game.units[1]["accuracy"], game.units[1]["evasion"]), (0, 8))
