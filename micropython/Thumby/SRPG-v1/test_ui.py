@@ -2,6 +2,7 @@ import importlib
 import sys
 import types
 import unittest
+from unittest.mock import patch
 
 from rules import create_units
 
@@ -68,6 +69,25 @@ class SRPGMenuTests(unittest.TestCase):
         callback()
         for name in ("U", "D", "L", "R", "A", "B"):
             getattr(fake_thumby, "button" + name).edge = False
+
+    def test_full_screen_menus_skip_hidden_map_draw(self):
+        game.start_mission(0)
+        self.addCleanup(game.start_mission,0)
+        game.selected_unit = game.units[0]
+        game.skill_index = game.weapon_index = 0
+        for state, draw in (
+            (game.STATE_WEAPONS, game.draw_weapon_menu),
+            (game.STATE_STATUS, lambda: game.draw_status_screen(game.selected_unit)),
+            (game.STATE_SKILL, game.draw_skill_menu),
+        ):
+            with self.subTest(state=state):
+                draw()
+                expected = list(fake_display.text)
+                game.state = state
+                with patch.object(game, "unit_at", wraps=game.unit_at) as lookup:
+                    game.draw_map()
+                self.assertEqual(fake_display.text, expected)
+                self.assertEqual(lookup.call_count, 0)
 
     def test_weapon_menu_fits_every_loadout_inside_the_72_pixel_screen(self):
         for unit in (u for u in create_units() if u["team"] == "ally"):

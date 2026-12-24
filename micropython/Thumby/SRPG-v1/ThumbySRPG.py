@@ -272,8 +272,18 @@ def draw_map():
         else:
             draw_status_screen(inspect_unit)
         return
-    display.fill(0)
     update_camera()
+    # Full-screen menus replace the map; do not paint its 45 hidden cells.
+    if state == STATE_WEAPONS:
+        draw_weapon_menu()
+        return
+    if state == STATE_STATUS:
+        draw_status_screen(selected_unit)
+        return
+    if state == STATE_SKILL:
+        draw_skill_menu()
+        return
+    display.fill(0)
     movement_tiles = (reachable_tiles(selected_unit, units, terrain)
                       if selected_unit is not None and state == STATE_MOVE else ())
     targeting = state == STATE_TARGET and selected_unit is not None and selected_weapon is not None
@@ -342,15 +352,6 @@ def draw_map():
     cy = (cursor_y - camera_y) * TILE
     # Cursor uses the bottom row, never overwriting the unit's name.
     display.drawLine(cx, cy + 7, cx + 7, cy + 7, 1)
-    if state == STATE_WEAPONS:
-        draw_weapon_menu()
-        return
-    if state == STATE_STATUS:
-        draw_status_screen(selected_unit)
-        return
-    if state == STATE_SKILL:
-        draw_skill_menu()
-        return
     if state == STATE_COMMAND:
         # The command/status overlay is contextual and appears only after A.
         overlay_x = 35
