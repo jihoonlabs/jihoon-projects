@@ -129,6 +129,64 @@ class CheckpointTests(unittest.TestCase):
         self.assertIsNone(game.checkpoint)
         self.assertTrue(game.save_failed)
 
+    def test_failed_stage_save_is_visible_without_blocking_play(self):
+        self.press("A")
+        old = copy.deepcopy(self.backend.persistent)
+        self.backend.fail = True
+        game.state = game.STATE_VICTORY
+        self.press("A")
+        self.press("B")
+        self.assertEqual((game.state,game.mission_index),(game.STATE_MAP,1))
+        self.assertTrue(game.save_failed)
+        self.assertEqual(self.backend.persistent,old)
+        game.draw_map()
+        self.assertIn("SAVE ERR",[t for t,_,_ in fake_display.text])
+        self.assertTrue(all(x+6*len(t)<=72 for t,x,_ in fake_display.text))
+        self.press("A")
+        self.assertEqual(game.state,game.STATE_COMMAND)
+        self.press("B")
+        self.backend.fail=False
+        game.store_checkpoint(1)
+        self.assertFalse(game.save_failed)
+        game.draw_map()
+        self.assertNotIn("SAVE ERR",[t for t,_,_ in fake_display.text])
+        self.assertEqual(self.backend.persistent[CHECKPOINT_KEY][:3],[2,0,1])
+
+    def test_kite_upgrade_level_and_retry_keep_only_deployment_state(self):
+        from rules import award_experience, ai_level
+        self.press("A")
+        allies=[u for u in game.units if u["team"]=="ally"]
+        kite=next(u for u in allies if u["id"]=="RK")
+        award_experience(kite,4)
+        kite["charge"]=2
+        kite["weapons"][3]["ammo"]=1
+        game.state=game.STATE_VICTORY
+        self.press("A")
+        for _ in range(allies.index(kite)):
+            self.press("D")
+        self.press("A")
+        game.draw_intermission()
+        self.assertIn("H470 L1/10",[t for t,_,_ in fake_display.text])
+        self.press("B")
+        kite=next(u for u in game.units if u["id"]=="RK")
+        self.assertEqual((kite["xp"],ai_level(kite),kite["hp"],kite["max_hp"],kite["charge"]),(4,2,470,470,0))
+        self.assertEqual([w.get("ammo") for w in kite["weapons"]],[None,8,6,2])
+        saved=copy.deepcopy(self.backend.persistent[CHECKPOINT_KEY])
+        self.assertEqual((saved[:3],saved[3][0],saved[4]["RK"]),([2,0,1],{"RK":1},4))
+        award_experience(kite,4)
+        kite.update(hp=100,charge=2)
+        kite["weapons"][3]["ammo"]=0
+        game.state=game.STATE_DEFEAT
+        self.press("A")
+        kite=next(u for u in game.units if u["id"]=="RK")
+        self.assertEqual((kite["xp"],kite["hp"],kite["charge"],kite["weapons"][3]["ammo"]),(4,470,0,2))
+        self.assertEqual(self.backend.persistent[CHECKPOINT_KEY],saved)
+        game.load_checkpoint()
+        game.state=game.STATE_TITLE
+        self.press("B")
+        kite=next(u for u in game.units if u["id"]=="RK")
+        self.assertEqual((game.mission_index,kite["xp"],kite["hp"],kite["charge"]),(1,4,470,0))
+
     def test_validation_rejects_bad_keys_levels_and_versions(self):
         levels = [{"SG":10},{},{},{},{}]
         good = checkpoint_data(1,3,levels)

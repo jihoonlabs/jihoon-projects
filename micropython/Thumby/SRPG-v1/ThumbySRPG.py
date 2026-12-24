@@ -405,6 +405,11 @@ def draw_map():
         draw_move_forecast(selected_unit,movement_tiles,cy)
     elif state == STATE_SUPPORT:
         draw_support_forecast(cy)
+    elif state == STATE_MAP and save_failed:
+        # Keep the warning visible during play without covering the cursor.
+        y = 32 if cy < 16 else 0
+        display.drawFilledRectangle(0,y,50,8,0)
+        draw_text("SAVE ERR",1,y)
 
 
 def draw_support_forecast(cursor_screen_y):
