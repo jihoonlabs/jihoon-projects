@@ -96,6 +96,7 @@ inspect_after_move = False
 inspect_mask = None
 inspect_now_mask = None
 inspect_move_mask = None
+move_range_cache = None
 menu_index = 0
 skill_index = 0
 attack_target = None
@@ -264,6 +265,14 @@ def draw_unit_token(display, x, y, unit, targeted=False):
         display.setPixel(x, y, 0)
 
 
+def movement_range():
+    """Cache only while MOVE is open; cursor motion cannot change legal tiles."""
+    global move_range_cache
+    if move_range_cache is None:
+        move_range_cache = reachable_tiles(selected_unit, units, terrain)
+    return move_range_cache
+
+
 def draw_map():
     display = thumby.display
     if state == STATE_INSPECT:
@@ -284,7 +293,7 @@ def draw_map():
         draw_skill_menu()
         return
     display.fill(0)
-    movement_tiles = (reachable_tiles(selected_unit, units, terrain)
+    movement_tiles = (movement_range()
                       if selected_unit is not None and state == STATE_MOVE else ())
     targeting = state == STATE_TARGET and selected_unit is not None and selected_weapon is not None
     weapon_ready = targeting and can_use_weapon(selected_unit, selected_weapon)
@@ -1262,6 +1271,7 @@ def handle_skill_input():
 
 def handle_command_input():
     global menu_index, state, message, cursor_x, cursor_y, selected_unit, weapon_index, skill_index
+    global move_range_cache
     if thumby.buttonU.justPressed():
         menu_index = (menu_index - 1) % len(COMMANDS)
     elif thumby.buttonD.justPressed():
@@ -1271,6 +1281,7 @@ def handle_command_input():
             if undo_move(selected_unit,units,terrain):
                 cursor_x,cursor_y=selected_unit["x"],selected_unit["y"]
                 menu_index=0
+                move_range_cache = None
                 state=STATE_MOVE
                 message="SELECT TILE"
         else:
@@ -1280,6 +1291,7 @@ def handle_command_input():
         command = COMMANDS[menu_index]
         if command == "MOVE" and selected_unit["move"] > 0 and not selected_unit["moved"]:
             cursor_x, cursor_y = selected_unit["x"], selected_unit["y"]
+            move_range_cache = None
             state = STATE_MOVE
             message = "RANGE " + str(selected_unit["move"])
         elif command == "ATTACK" and not selected_unit["acted"]:
@@ -1324,17 +1336,19 @@ def handle_support_input():
 
 
 def handle_move_input():
-    global state, message, cursor_x, cursor_y
+    global state, message, cursor_x, cursor_y, move_range_cache
     if thumby.buttonU.justPressed(): move_cursor(0, -1)
     elif thumby.buttonD.justPressed(): move_cursor(0, 1)
     elif thumby.buttonL.justPressed(): move_cursor(-1, 0)
     elif thumby.buttonR.justPressed(): move_cursor(1, 0)
     if thumby.buttonB.justPressed():
         cursor_x,cursor_y=selected_unit["x"],selected_unit["y"]
+        move_range_cache = None
         state = STATE_COMMAND
         return
     if thumby.buttonA.justPressed():
         if preview_move(selected_unit,(cursor_x,cursor_y),units,terrain):
+            move_range_cache = None
             state = STATE_COMMAND
             message = "MOVED"
 
@@ -1451,6 +1465,7 @@ def start_mission(index):
     global mission_index, units, terrain, cursor_x, cursor_y, camera_x, camera_y, turn_number, turn_menu_index
     global selected_unit, menu_index, attack_target, attack_is_special
     global inspect_unit, inspect_mask, inspect_now_mask, inspect_move_mask, inspect_after_move
+    global move_range_cache
     global selected_weapon, attack_weapon, weapon_index, attack_damage
     global attack_timer, attack_phase, message, base_hp, state
     global enemy_index, exchange_leg, reaction_choice, counter_options, counter_weapon
@@ -1469,6 +1484,7 @@ def start_mission(index):
     camera_x = camera_y = menu_index = weapon_index = 0
     selected_unit = attack_target = selected_weapon = attack_weapon = None
     inspect_unit = inspect_mask = inspect_now_mask = inspect_move_mask = None
+    move_range_cache = None
     inspect_after_move = False
     attack_phase = attack_timer = attack_damage = 0
     attack_is_special = False
