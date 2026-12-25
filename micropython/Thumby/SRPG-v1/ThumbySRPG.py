@@ -273,6 +273,21 @@ def movement_range():
     return move_range_cache
 
 
+def visible_unit_tiles(roster, left, top):
+    """Index living units once for the current 9-by-5 viewport."""
+    tiles = [None for _ in range(VIEW_TILES_W * VIEW_TILES_H)]
+    for unit in roster:
+        if unit["hp"] <= 0:
+            continue
+        col = unit["x"] - left
+        row = unit["y"] - top
+        if 0 <= col < VIEW_TILES_W and 0 <= row < VIEW_TILES_H:
+            index = row * VIEW_TILES_W + col
+            if tiles[index] is None:
+                tiles[index] = unit
+    return tiles
+
+
 def draw_map():
     display = thumby.display
     if state == STATE_INSPECT:
@@ -302,6 +317,7 @@ def draw_map():
         for target in units:
             if attack_target_error(selected_unit,target,selected_weapon) is None:
                 target_count += 1
+    visible_units = visible_unit_tiles(units, camera_x, camera_y)
     # Keep the map full-screen while idle; details appear only after selection.
     for vy in range(VIEW_TILES_H):
         for vx in range(VIEW_TILES_W):
@@ -310,7 +326,7 @@ def draw_map():
             x = vx * TILE
             y = vy * TILE
             tile = terrain[wy][wx]
-            unit = unit_at(units, wx, wy)
+            unit = visible_units[vy * VIEW_TILES_W + vx]
             # Base and terrain stay sparse; only unit nameplates get full outlines.
             if tile == "#":
                 display.drawLine(x + 1, y + 4, x + 4, y + 1, 1)
