@@ -123,3 +123,65 @@ class EnemyRoleTests(unittest.TestCase):
                     self.assertEqual(roles.count(SCOUT), 1)
                     self.assertEqual(roles.count(ARTILLERY), int(stage >= 1))
                     self.assertIn(None, roles)
+
+
+class EnemyDetourTests(unittest.TestCase):
+    def test_enemy_routes_around_wall_requiring_a_step_away(self):
+        for role, planner in ((None, plan_regular_enemy), (SCOUT, plan_special_enemy),
+                              (ARTILLERY, plan_special_enemy)):
+            with self.subTest(role=role):
+                units = create_units()
+                ally = units[0]
+                enemy = next(u for u in units if u["team"] == "enemy")
+                ally.update(x=10, y=4)
+                enemy.update(x=5, y=4, move=2, range=1)
+                if role:
+                    enemy["role"] = role
+                terrain = list(FLOOR)
+                for y in range(2, 7):
+                    terrain[y] = terrain[y][:6] + "#" + terrain[y][7:]
+                # The only useful first move goes north or south, temporarily
+                # increasing Manhattan distance to the ally.
+                start = (enemy["x"], enemy["y"])
+                destination, target = planner(enemy, [ally], [enemy, ally], terrain)
+                self.assertIsNone(target)
+                self.assertNotEqual(destination, start)
+                self.assertGreater(distance_to(destination, ally), distance_to(start, ally))
+                for _ in range(10):
+                    origin = (enemy["x"], enemy["y"])
+                    destination, target = planner(enemy, [ally], [enemy, ally], terrain)
+                    self.assertIn(destination, reachable_tiles(enemy, [enemy, ally], terrain))
+                    enemy["x"], enemy["y"] = destination
+                    if target is not None:
+                        break
+                    self.assertNotEqual(destination, origin)
+                self.assertIs(target, ally)
+
+    def test_unreachable_target_does_not_invent_a_path(self):
+        units = create_units()
+        ally = units[0]
+        enemy = next(u for u in units if u["team"] == "enemy")
+        ally.update(x=10, y=4)
+        enemy.update(x=5, y=4, move=3, range=1)
+        terrain = tuple(row[:6] + "#" + row[7:] for row in FLOOR)
+        self.assertEqual(plan_regular_enemy(enemy, [ally], [enemy, ally], terrain),
+                         ((5, 4), None))
+
+    def test_live_enemy_turn_reaches_reaction_after_detour(self):
+        game.start_mission(0)
+        self.addCleanup(game.start_mission, 0)
+        ally = game.units[0]
+        enemy = next(u for u in game.units if u["team"] == "enemy")
+        ally.update(x=10, y=4)
+        enemy.update(x=5, y=4, move=2, range=1, role=SCOUT)
+        terrain = list(FLOOR)
+        for y in range(2, 7):
+            terrain[y] = terrain[y][:6] + "#" + terrain[y][7:]
+        game.units, game.terrain = [ally, enemy], terrain
+        for _ in range(10):
+            game.enemies_turn()
+            if game.state == game.STATE_REACTION:
+                break
+        self.assertEqual(game.state, game.STATE_REACTION)
+        self.assertIs(game.attack_target, ally)
+        self.assertEqual(distance_to((enemy["x"], enemy["y"]), ally), 1)
