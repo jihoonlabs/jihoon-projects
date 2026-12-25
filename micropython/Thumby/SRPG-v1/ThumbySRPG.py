@@ -421,8 +421,11 @@ def draw_map():
         elif targeting:
             y = 32 if cy < 16 else 0
             display.drawFilledRectangle(0,y,72,8,0)
-            draw_text(selected_weapon["short"]+" R"+str(selected_weapon["range"])
-                      +" T"+str(target_count),1,y)
+            if message == "NO TARGET":
+                draw_text(message,1,y)
+            else:
+                draw_text(selected_weapon["short"]+" R"+str(selected_weapon["range"])
+                          +" T"+str(target_count),1,y)
     elif state == STATE_INSPECT_RANGE:
         y = 32 if cy < 16 else 0
         display.drawFilledRectangle(0,y,72,8,0)
@@ -1399,11 +1402,15 @@ def handle_weapon_input():
 
 
 def handle_target_input():
-    global state, selected_weapon, cursor_x, cursor_y
+    global state, selected_weapon, cursor_x, cursor_y, message
+    previous = (cursor_x, cursor_y)
     if thumby.buttonU.justPressed(): move_cursor(0, -1)
     elif thumby.buttonD.justPressed(): move_cursor(0, 1)
     elif thumby.buttonL.justPressed(): move_cursor(-1, 0)
     elif thumby.buttonR.justPressed(): move_cursor(1, 0)
+    # A rejected confirmation belongs to the old cursor tile only.
+    if previous != (cursor_x, cursor_y):
+        message = selected_weapon["short"]
     if thumby.buttonB.justPressed():
         selected_weapon = None
         cursor_x,cursor_y=selected_unit["x"],selected_unit["y"]

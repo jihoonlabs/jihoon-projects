@@ -100,3 +100,28 @@ class TargetRangeTests(unittest.TestCase):
         self.assertEqual(game.state,game.STATE_TARGET)
         self.press("A")
         self.assertEqual(game.state,game.STATE_ATTACK)
+
+    def test_invalid_confirmation_shows_feedback_and_cursor_move_clears_it(self):
+        game.state=game.STATE_WEAPONS
+        game.weapon_index=0
+        self.press("A")  # no legal dagger target; cursor stays on own unit
+        before=copy.deepcopy(game.units)
+        self.press("A")
+        self.assertEqual(game.state,game.STATE_TARGET)
+        self.assertEqual(game.units,before)
+        game.draw_map()
+        self.assertIn("NO TARGET",[t for t,_,_ in fake_display.text])
+        self.press("U")
+        game.draw_map()
+        self.assertIn("DAG R1 T0",[t for t,_,_ in fake_display.text])
+        self.press("A")  # empty cell
+        game.draw_map()
+        self.assertIn("NO TARGET",[t for t,_,_ in fake_display.text])
+        self.press("B")
+        self.press("D")
+        self.press("A")  # burst weapon automatically focuses airborne enemy
+        game.draw_map()
+        self.assertNotIn("NO TARGET",[t for t,_,_ in fake_display.text])
+        self.press("A")
+        self.assertEqual(game.state,game.STATE_ATTACK)
+        self.assertEqual(game.units,before)  # damage resolves later, not on selection
