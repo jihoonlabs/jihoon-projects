@@ -40,7 +40,9 @@ def firing_path_costs(enemy, targets, units, terrain):
         if unit is not enemy and unit["hp"] > 0:
             blocked[unit["y"] * width + unit["x"]] = 1
 
-    costs = bytearray([255]) * (width * height)
+    costs = bytearray(width * height)
+    for cell in range(len(costs)):
+        costs[cell] = 255
     queue = []
     reach = enemy["range"]
     for target in targets:

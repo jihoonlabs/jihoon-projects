@@ -185,3 +185,26 @@ class EnemyDetourTests(unittest.TestCase):
         self.assertEqual(game.state, game.STATE_REACTION)
         self.assertIs(game.attack_target, ally)
         self.assertEqual(distance_to((enemy["x"], enemy["y"]), ally), 1)
+
+    def test_path_buffer_does_not_require_bytearray_multiplication(self):
+        # The Thumby firmware supports allocation/index writes, but not
+        # bytearray repetition. Model that restriction in host tests.
+        import enemy_ai
+        from unittest.mock import patch
+
+        class FirmwareBytearray(bytearray):
+            def __mul__(self, other):
+                raise TypeError("bytearray repetition unsupported")
+
+        units = create_units()
+        ally = units[0]
+        enemy = next(u for u in units if u["team"] == "enemy")
+        ally.update(x=10, y=4)
+        enemy.update(x=5, y=4, move=2, range=1)
+        terrain = list(FLOOR)
+        for y in range(2, 7):
+            terrain[y] = terrain[y][:6] + "#" + terrain[y][7:]
+        with patch.object(enemy_ai, "bytearray", FirmwareBytearray, create=True):
+            destination, target = plan_regular_enemy(enemy, [ally], [enemy, ally], terrain)
+        self.assertNotEqual(destination, (5, 4))
+        self.assertIsNone(target)
