@@ -82,3 +82,34 @@ class BattleExchangeTests(unittest.TestCase):
                 game.draw_reaction()
                 self.assertTrue(any(u["id"] in a for a,_,_ in fake_display.text))
                 self.assertTrue(all(x+6*len(a)<=72 for a,x,_ in fake_display.text))
+
+    def test_guard_and_evade_status_keep_selected_weapon_visible(self):
+        weapon = self.a["weapons"][1]
+        game.queue_attack(self.a,self.b,weapon)
+        game.exchange_leg = 0
+        for reaction,mode,result_marker in ((1,"GRD","G"),(2,"EVD","E")):
+            game.reaction_choice = reaction
+            self.a["accuracy"] = 30
+            game.draw_combat_status(self.a,self.b)
+            rows = [(t,x) for t,x,y in fake_display.text
+                    if y == game.BATTLE_FOOTER_Y]
+            self.assertIn((weapon["short"],3),rows)
+            self.assertTrue(any(t.startswith(mode) and t.endswith("%")
+                                for t,x in rows))
+            self.assertEqual(len(rows),2)
+            self.assertLessEqual(rows[0][1]+6*len(rows[0][0]),rows[1][1])
+            self.assertTrue(all(x+6*len(t)<=72 for t,x in rows))
+            game.attack_damage = 105
+            game.draw_combat_status(self.a,self.b,result=True)
+            shown = [t for t,x,y in fake_display.text
+                     if y == game.BATTLE_FOOTER_Y]
+            self.assertEqual(shown,[weapon["short"],result_marker,"-105"])
+
+    def test_counter_status_does_not_inherit_first_strike_defense(self):
+        game.queue_attack(self.r,self.b,self.r["weapons"][1])
+        game.exchange_leg = 2
+        game.reaction_choice = 1
+        game.draw_combat_status(self.r,self.b)
+        rows = [t for t,x,y in fake_display.text if y==game.BATTLE_FOOTER_Y]
+        self.assertEqual(rows[0],self.r["weapons"][1]["short"])
+        self.assertTrue(rows[1].startswith("HIT"))

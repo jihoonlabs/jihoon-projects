@@ -684,16 +684,18 @@ def draw_combat_status(attacker, defender, result=False):
         draw_battle_gauges(display, attacker, 1, attack_weapon)
         draw_battle_gauges(display, defender, 37)
     label = attack_weapon["short"] if attack_weapon is not None else "ATK"
-    if exchange_leg in (0,1) and reaction_choice != 0:
-        label = ("ATK", "GRD", "EVD")[reaction_choice]
+    # Defense applies only to the opening strike, not its counterattack.
+    response = reaction_choice if exchange_leg in (0,1) else 0
     draw_text(label, 3, BATTLE_FOOTER_Y, 0)
     if result:
+        if response:
+            draw_text(("","G","E")[response], 30, BATTLE_FOOTER_Y, 0)
         draw_text("MISS" if attack_damage == 0 else "-" + str(attack_damage), 42, BATTLE_FOOTER_Y, 0)
     else:
         chance = hit_percent(attacker, defender, attack_weapon, terrain)
-        if exchange_leg in (0,1) and reaction_choice == 2:
+        if response == 2:
             chance = max(5, chance - EVADE_PENALTY)
-        draw_text("HIT" + str(chance) + "%", 30, BATTLE_FOOTER_Y, 0)
+        draw_text(("HIT","GRD","EVD")[response] + str(chance) + "%", 30, BATTLE_FOOTER_Y, 0)
 
 
 POSE_FRAMES = {}
