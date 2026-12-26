@@ -113,3 +113,72 @@ class BattleExchangeTests(unittest.TestCase):
         rows = [t for t,x,y in fake_display.text if y==game.BATTLE_FOOTER_Y]
         self.assertEqual(rows[0],self.r["weapons"][1]["short"])
         self.assertTrue(rows[1].startswith("HIT"))
+
+    def test_skip_at_each_animation_phase_matches_full_exchange(self):
+        # Compare complete live unit data, not only the displayed HP.
+        from copy import deepcopy
+        from random import Random
+
+        def press(key):
+            button = getattr(fake_thumby, "button" + key)
+            button.edge = True
+            try:
+                game.update()
+            finally:
+                button.edge = False
+
+        def run(incoming, rolls, skip_phase):
+            game.start_mission(0)
+            game.units = create_units()
+            kite = next(u for u in game.units if u["id"] == "RK")
+            enemy = next(u for u in game.units if u["id"] == "E1")
+            kite.update(x=3, y=3, charge=2, hp=400, accuracy=10)
+            enemy.update(x=4, y=3, hp=1000, max_hp=1000, airborne=False)
+            weapon = kite["weapons"][-1]
+            if incoming:
+                game.open_kite_reaction(enemy, kite)
+                press("A")
+                for _ in range(len(game.counter_options)):
+                    if game.counter_options[game.weapon_index] is weapon:
+                        break
+                    press("D")
+                self.assertIs(game.counter_options[game.weapon_index], weapon)
+                press("A")
+            else:
+                game.selected_unit = kite
+                game.selected_weapon = weapon
+                game.cursor_x, game.cursor_y = enemy["x"], enemy["y"]
+                game.state = game.STATE_TARGET
+                press("A")
+            self.assertEqual(game.state, game.STATE_ATTACK)
+
+            # Finish after this exchange, not the rest of the enemy turn.
+            with patch.object(game, "roll_attack", side_effect=rolls) as rng, \
+                    patch.object(game, "enemies_turn") as enemy_turn:
+                for _ in range(200):
+                    if game.state != game.STATE_ATTACK or enemy_turn.called:
+                        break
+                    if game.attack_phase == skip_phase:
+                        press("B")
+                    else:
+                        game.update()
+                    if game.state == game.STATE_ATTACK and not enemy_turn.called:
+                        game.draw_attack()
+                else:
+                    self.fail("exchange did not finish")
+                self.assertEqual(rng.call_count, 2)
+                self.assertEqual(weapon["ammo"], 1)
+                self.assertEqual(kite["charge"], 0)
+                self.assertEqual(kite["acted"], not incoming)
+                return deepcopy(game.units), enemy_turn.call_count
+
+        # Explicit hit/miss boundaries plus reproducible random rolls.
+        rng = Random(20261226)
+        cases = [(0, 0), (0, 99), (99, 0), (99, 99)]
+        cases += [(rng.randrange(100), rng.randrange(100)) for _ in range(8)]
+        for incoming in (False, True):
+            for rolls in cases:
+                full = run(incoming, rolls, None)
+                for phase in (0, 5, 1, 2, 3, 4):
+                    with self.subTest(incoming=incoming, rolls=rolls, phase=phase):
+                        self.assertEqual(run(incoming, rolls, phase), full)
