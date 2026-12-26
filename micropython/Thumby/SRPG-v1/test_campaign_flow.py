@@ -4,9 +4,9 @@ import random
 import unittest
 from unittest.mock import patch
 
-from campaign import CHECKPOINT_KEY
+from campaign import CHECKPOINT_KEY, OPENING_COUNT, STAGE_COUNT, valid_checkpoint
 from rules import (alive_units, attack_target_error, reachable_tiles, support_preview,
-                   find_ship)
+                   find_ship, uses_energy)
 from test_checkpoint import FakeSave
 from test_ui import game, fake_thumby, fake_display
 
@@ -171,6 +171,66 @@ class CampaignFlowTests(unittest.TestCase):
 
     def test_super_route_clear_save_defeat_and_retry_with_real_buttons(self):
         self.check_route(1,20261226)
+
+    def test_real_complete_campaign_with_checkpoint_reload(self):
+        self.check_full_campaign(0, 20261226)
+
+    def test_super_complete_campaign_with_checkpoint_reload(self):
+        self.check_full_campaign(1, 20261227)
+
+    def check_full_campaign(self, route, seed):
+        # 고정 시드로 재현하되 실제 행동마다 명중/빗나감은 난수로 결정한다.
+        rng = random.Random(seed)
+        with patch.object(game, "roll_attack", side_effect=lambda: rng.randrange(100)):
+            if route:
+                self.press("R")
+            self.press("A")
+            for stage in range(STAGE_COUNT):
+                self.assertEqual(game.mission_index, stage)
+                self.assertEqual(game.turn_number, 1)
+                allies = [u for u in game.units if u["team"] == "ally"]
+                self.assertEqual(len(allies), 6 if stage < OPENING_COUNT else 11)
+                if stage == STAGE_COUNT - 1:
+                    self.assertEqual(next(u for u in game.units if u["id"] == "BX")["hp"], 1250)
+                self.play_to_clear()
+                self.assertFalse(alive_units(game.units, "enemy"))
+                self.assertGreater(find_ship(game.units)["hp"], 0)
+                self.press("A")
+                if stage + 1 == STAGE_COUNT:
+                    break
+                self.assertEqual(game.state, game.STATE_INTERMISSION)
+                # 개조 다섯 종류를 실제 L/R/A/D 버튼으로 순환하여 투자한다.
+                stat = (0, 2, 3, 4, 1, 0, 0)[stage]
+                self.keys("R" * stat)
+                purchased = game.UPGRADE_OPTIONS[stat][3]
+                expected = dict(purchased)
+                xp = {u["id"]: u["xp"] for u in allies}
+                for index, ally in enumerate(allies):
+                    self.press("A")
+                    if stat != 1 or uses_energy(ally):
+                        expected[ally["id"]] = min(10, expected.get(ally["id"], 0) + 1)
+                    if index + 1 < len(allies):
+                        self.press("D")
+                self.assertEqual(purchased, expected)
+                self.press("B")
+                saved = copy.deepcopy(self.backend.persistent[CHECKPOINT_KEY])
+                self.assertTrue(valid_checkpoint(saved))
+                self.assertEqual(saved[:3], [2, route, stage + 1])
+                self.assertEqual(saved[3][stat], expected)
+                self.assertTrue(all(saved[4][uid] == value for uid, value in xp.items()))
+                deployed = copy.deepcopy(game.units)
+                # 저장 후 제목 화면에서 다시 불러와 기체 상태 전부가 같은지 확인한다.
+                game.load_checkpoint()
+                game.state = game.STATE_TITLE
+                self.press("B")
+                self.assertEqual(game.units, deployed)
+                self.assertEqual(self.backend.writes, stage + 2)
+            self.assertEqual(game.state, game.STATE_TITLE)
+            self.assertIsNone(game.checkpoint)
+            self.assertNotIn(CHECKPOINT_KEY, self.backend.persistent)
+            self.assertEqual(self.backend.writes, STAGE_COUNT + 1)
+            self.assertGreater(self.hits, 0)
+            self.assertGreater(self.misses, 0)
 
     def check_route(self, route, seed):
         rng=random.Random(seed)
