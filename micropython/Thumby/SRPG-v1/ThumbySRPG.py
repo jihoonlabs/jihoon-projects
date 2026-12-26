@@ -25,7 +25,7 @@ from rules import (BASE_MAX_HP, BASE_TILE, MAP_HEIGHT,
 
 SCREEN_W = 72
 SCREEN_H = 40
-BATTLE_FOOTER_Y = SCREEN_H - 7  # stock 5x7 font below the divider at y=32
+BATTLE_FOOTER_Y = SCREEN_H - 7  # 기본 5×7 글꼴이 화면 하단에서 잘리지 않게 한다.
 TILE = 8
 VIEW_TILES_W = SCREEN_W // TILE
 VIEW_TILES_H = SCREEN_H // TILE
@@ -70,8 +70,8 @@ armor_levels = {}
 deployed_armor_levels = {}
 accuracy_levels, deployed_accuracy_levels = {}, {}
 evasion_levels, deployed_evasion_levels = {}, {}
-experience = {}  # experience committed at confirmed stage deployments
-# Display label, stat key, per-level increase, purchased and deployed levels.
+experience = {}  # 다음 스테이지 출격 시 확정한 경험치
+# 표시명, 능력치 키, 단계별 증가량, 구매/출격 개조 기록
 UPGRADE_OPTIONS = (
     ("HP", "max_hp", HP_STEP, hp_levels, deployed_hp_levels, upgrade_hp),
     ("EN", "max_en", EN_STEP, en_levels, deployed_en_levels, upgrade_en),
@@ -111,11 +111,11 @@ message = "SELECT UNIT"
 base_hp = BASE_MAX_HP
 state = STATE_TITLE
 enemy_index = None
-# During a reaction the enemy turn pauses on one incoming strike.
+# 적 턴 중 한 번의 공격에 대한 아군 대응을 기다린다.
 reaction_choice = 0
 counter_options = ()
 counter_weapon = None
-exchange_leg = 0  # 0: player attack, 1: enemy attack, 2: ally counter, 3: enemy counter
+exchange_leg = 0  # 0: 아군 공격, 1: 적 공격, 2: 아군 반격, 3: 적 반격
 
 thumby.display.setFPS(20)
 
@@ -141,7 +141,7 @@ def update_camera():
 def draw_hangar_background():
     display = thumby.display
     display.fill(0)
-    # Sparse girders and dither preserve a readable one-bit industrial backdrop.
+    # 흑백 화면에서도 잘 보이도록 배경을 단순하게 그린다.
     display.drawLine(0, 8, 71, 4, 1)
     display.drawLine(0, 12, 71, 8, 1)
     display.drawLine(4, 13, 4, 25, 1)
@@ -209,8 +209,8 @@ def draw_status_screen(unit):
         rounds = "/".join(str(w["ammo"]) for w in unit["weapons"] if "ammo" in w)
         draw_text("AMMO " + rounds, 1, 16)
     draw_text("ARM" + str(terrain_armor(unit,terrain)) + " MOV" + str(unit["move"]), 1, 24)
-    # Show the actual accuracy/evasion values used by hit_percent, not
-    # legacy mobility statistics which never participate in that formula.
+    # 명중 공식에서 실제로 사용하는 명중/회피 수치를 표시한다.
+    # 기존 기동성 수치는 이 명중 공식에 사용하지 않는다.
     aim = SKILL_BONUS if unit.get("skill") == "AIM" else 0
     evade = SKILL_BONUS if unit.get("skill") == "EVA" else 0
     draw_text("HIT" + str(unit.get("accuracy",0)+aim) +
@@ -261,7 +261,7 @@ def draw_unit_token(display, x, y, unit, targeted=False):
                 if row & (4 >> dx):
                     display.setPixel(x + 1 + index * 3 + dx, y + 1 + dy, color)
     if ally and unit["acted"]:
-        # A black notch marks an ally that has already ended its turn.
+        # 행동을 마친 아군은 검은 작은 표시로 구분한다.
         display.setPixel(x, y, 0)
 
 
@@ -297,7 +297,7 @@ def draw_map():
             draw_status_screen(inspect_unit)
         return
     update_camera()
-    # Full-screen menus replace the map; do not paint its 45 hidden cells.
+    # 전체 화면 메뉴가 맵을 덮으므로 숨겨진 45칸은 그리지 않는다.
     if state == STATE_WEAPONS:
         draw_weapon_menu()
         return
@@ -318,7 +318,7 @@ def draw_map():
             if attack_target_error(selected_unit,target,selected_weapon) is None:
                 target_count += 1
     visible_units = visible_unit_tiles(units, camera_x, camera_y)
-    # Keep the map full-screen while idle; details appear only after selection.
+    # 기본 맵은 전체 화면으로 두고 선택했을 때만 상세 정보를 표시한다.
     for vy in range(VIEW_TILES_H):
         for vx in range(VIEW_TILES_W):
             wx = camera_x + vx
@@ -327,7 +327,7 @@ def draw_map():
             y = vy * TILE
             tile = terrain[wy][wx]
             unit = visible_units[vy * VIEW_TILES_W + vx]
-            # Base and terrain stay sparse; only unit nameplates get full outlines.
+            # 기지와 지형은 단순하게, 기체 이름표만 테두리를 그린다.
             if tile == "#":
                 display.drawLine(x + 1, y + 4, x + 4, y + 1, 1)
                 display.drawLine(x + 1, y + 6, x + 6, y + 1, 1)
@@ -347,8 +347,8 @@ def draw_map():
                 display.drawRectangle(x + 1, y + 1, 6, 6, 1)
             if selected_unit is not None and state == STATE_MOVE:
                 if (wx, wy) in movement_tiles and unit is None:
-                    # Bright legal destinations; blocked tiles stay dark.
-                    # Leave a black grid and the bottom cursor row intact.
+                    # 이동 가능한 빈 칸은 밝게, 불가능한 칸은 어둡게 둔다.
+                    # 격자와 커서용 하단 줄은 남겨 둔다.
                     display.drawFilledRectangle(x + 1, y + 1, 6, 6, 1)
                     if tile == "C":
                         display.drawLine(x+2,y+4,x+5,y+4,0)
@@ -356,18 +356,18 @@ def draw_map():
                 distance = abs(wx-selected_unit["x"]) + abs(wy-selected_unit["y"])
                 if 0 < distance <= selected_weapon["range"]:
                     if unit is None and tile != "#" and (wx,wy) != BASE_TILE:
-                        # Full brightness is easier to see on the monochrome OLED.
+                        # 흑백 OLED에서 잘 보이도록 사거리 칸을 밝게 채운다.
                         display.drawFilledRectangle(x+1,y+1,6,6,1)
                         if tile == "C":
                             display.drawLine(x+2,y+4,x+5,y+4,0)
                     elif attack_target_error(selected_unit,unit,selected_weapon) is None:
-                        # Only legal enemy targets get the short underline.
+                        # 실제로 공격 가능한 적만 밑줄로 표시한다.
                         display.drawLine(x+1,y+7,x+6,y+7,1)
             elif state == STATE_SUPPORT and support_preview(selected_unit,unit) is not None:
                 display.drawLine(x+1,y+7,x+6,y+7,1)
             elif state == STATE_INSPECT_RANGE and inspect_mask[wy*MAP_WIDTH+wx]:
-                # Solid marks mean current range; two dots mean move-only.
-                # Both stay below the nameplate.
+                # 실선은 현재 사거리, 두 점은 이동 후 추가 사거리다.
+                # 두 표시 모두 기체 이름표 아래에 둔다.
                 if inspect_now_mask[wy*MAP_WIDTH+wx]:
                     display.drawLine(x+1,y+7,x+5,y+7,1)
                 else:
@@ -375,10 +375,10 @@ def draw_map():
                     display.setPixel(x+4,y+7,1)
     cx = (cursor_x - camera_x) * TILE
     cy = (cursor_y - camera_y) * TILE
-    # Cursor uses the bottom row, never overwriting the unit's name.
+    # 기체 이름을 가리지 않도록 커서는 하단 줄에 그린다.
     display.drawLine(cx, cy + 7, cx + 7, cy + 7, 1)
     if state == STATE_COMMAND:
-        # The command/status overlay is contextual and appears only after A.
+        # A로 기체를 선택한 후에만 명령/능력치 창을 표시한다.
         overlay_x = 35
         display.drawFilledRectangle(overlay_x, 0, SCREEN_W - overlay_x, SCREEN_H, 0)
         display.drawLine(overlay_x,0,overlay_x,39,1)
@@ -436,7 +436,7 @@ def draw_map():
     elif state == STATE_SUPPORT:
         draw_support_forecast(cy)
     elif state == STATE_MAP and save_failed:
-        # Keep the warning visible during play without covering the cursor.
+        # 저장 실패 경고는 커서를 가리지 않는 쪽에 표시한다.
         y = 32 if cy < 16 else 0
         display.drawFilledRectangle(0,y,50,8,0)
         draw_text("SAVE ERR",1,y)
@@ -458,7 +458,7 @@ def draw_support_forecast(cursor_screen_y):
 
 def draw_move_forecast(unit, reachable, cursor_screen_y):
     display=thumby.display
-    # One edge row leaves four full map rows visible during movement.
+    # 가장자리 한 줄만 사용해 이동 중에도 맵 네 줄을 볼 수 있게 한다.
     y=32 if cursor_screen_y < 16 else 0
     display.drawFilledRectangle(0,y,72,8,0)
     distance=reachable.get((cursor_x,cursor_y))
@@ -476,7 +476,7 @@ def draw_move_forecast(unit, reachable, cursor_screen_y):
 def draw_target_forecast(attacker, target, weapon, cursor_screen_y):
     """A compact preview opposite the cursor, before committing a strike."""
     display = thumby.display
-    # The two-cell-high panel never covers the selected enemy nameplate.
+    # 두 줄 높이의 정보창은 선택한 적의 이름표를 가리지 않는다.
     y = 24 if cursor_screen_y < 16 else 0
     display.drawFilledRectangle(0,y,72,16,0)
     size = "C" if terrain[target["y"]][target["x"]]=="C" and not target.get("airborne",False) else ("A" if target.get("airborne",False) else "SML"[target.get("size",MEDIUM)])
@@ -490,7 +490,7 @@ def draw_target_forecast(attacker, target, weapon, cursor_screen_y):
         return
     chance,damage,response,reply_damage = battle_forecast(attacker,target,weapon)
     draw_text(str(chance)+"%",47,y)
-    # D = damage if hit; C = possible counter damage if the target survives.
+    # D는 명중 시 피해, C는 적이 생존할 경우 반격 피해다.
     label = "GRD" if response==1 else "EVD" if response==2 else (
         "C"+str(reply_damage) if reply_damage is not None else "C-")
     draw_text("D"+str(damage)+" "+label,1,y+8)
@@ -620,7 +620,7 @@ def draw_battle_units(attacker, defender, impact=False):
         if not draw_finisher_fx(display,effect,t,ax):
             if melee and t >= 5:
                 if attack_weapon["style"] == "fist":
-                    # A short straight punch with a separate impact burst.
+                    # 짧은 직선 펀치와 별도의 충격 효과
                     end=min(54,ax+20)
                     display.drawLine(ax+10,15,end,15,0)
                     display.drawLine(ax+12,19,end,19,0)
@@ -647,7 +647,7 @@ def draw_battle_units(attacker, defender, impact=False):
             if shot < 78:
                 display.drawLine(max(20,shot-8),18,min(71,shot),18,0)
     draw_text(attacker["id"]+">"+defender["id"],1,0,0)
-    # Result belongs in the footer, not over the target/explosion.
+    # 피해 결과는 기체와 폭발을 가리지 않도록 하단에 표시한다.
     if impact:
         draw_text("-"+str(attack_damage) if landed else "MISS",3,BATTLE_FOOTER_Y,0)
     else:
@@ -684,7 +684,7 @@ def draw_combat_status(attacker, defender, result=False):
         draw_battle_gauges(display, attacker, 1, attack_weapon)
         draw_battle_gauges(display, defender, 37)
     label = attack_weapon["short"] if attack_weapon is not None else "ATK"
-    # Defense applies only to the opening strike, not its counterattack.
+    # 방어/회피는 첫 공격에만 적용하고 반격에는 적용하지 않는다.
     response = reaction_choice if exchange_leg in (0,1) else 0
     draw_text(label, 3, BATTLE_FOOTER_Y, 0)
     if result:
@@ -711,15 +711,15 @@ def mech_frame(unit, pose, effect):
     if key in POSE_FRAMES:
         return POSE_FRAMES[key]
     rows = CUSTOM_BATTLE.get(uid, battle_sprite(unit))
-    # White background is transparent; preserve the original negative space.
+    # 흰 배경을 투명하게 처리하여 원래 여백을 유지한다.
     pixels = bytearray([255]*48)
     def ink(x,y):
         if 0 <= x < 16 and 0 <= y < 20:
             pixels[(y//8)*16+x] &= 255 ^ (1 << (y%8))
     def place(rows):
         for ry,row in enumerate(rows):
-            # Keep the approved infantry poses intact. Other bodies are
-            # bottom-aligned and sized to their S/M/L gameplay class.
+            # 승인된 보병형 기체의 자세는 유지한다.
+            # 나머지는 S/M/L 크기에 맞추고 바닥에 정렬한다.
             height = (14,17,20)[size]
             top = 20-height+ry*height//16
             bottom = max(top+1,20-height+(ry+1)*height//16)
@@ -742,7 +742,7 @@ def mech_frame(unit, pose, effect):
     if uid in ("RK","RZ"):
         layers = assets.KITE_WEAPON_LAYERS if uid == "RK" else assets.RZ_WEAPON_LAYERS
         place(layers.get(effect,layers["BURST"]))
-    # Bound the cache so the 264KB device does not retain all variants.
+    # 264KB 기기에서 모든 자세 데이터를 보관하지 않도록 캐시를 제한한다.
     if len(POSE_FRAMES) >= 24:
         POSE_FRAMES.clear()
     POSE_FRAMES[key] = pixels
@@ -794,7 +794,7 @@ def draw_cut_in(attacker):
         if table is not None:
             frame = table.get(attacker["id"], frame)
     name = attack_name(attacker)
-    # Full-screen artwork is prepacked into the Thumby VLSB bitmap format.
+    # 전체 화면 컷인은 Thumby VLSB 비트맵 형식으로 미리 변환한다.
     display.blit(frame, 0, 0, 72, 40, -1, 0, 0)
     display.drawFilledRectangle(0, 32, 72, 8, 0)
     display.drawLine(0, 32, 71, 32, 1)
@@ -817,7 +817,7 @@ def start_attack(weapon):
 def combat_weapons(unit):
     if unit.get("weapons"):
         return unit["weapons"]
-    # Role-specific presentation only: attack, range and hit rules are unchanged.
+    # 역할별 연출만 다르며 공격력/사거리/명중 규칙은 동일하다.
     name, short, style, effect = ("ENEMY SHOT","SHOT","shot",None)
     role=unit.get("role")
     if role == SCOUT:
@@ -891,7 +891,7 @@ def queue_attack(attacker, target, weapon):
     attack_weapon = weapon
     attack_is_special = weapon is not None and weapon.get("finisher", False)
     attack_damage = 0
-    # Phase 0 is the pre-battle status card. Finishers add a cut-in in phase 1.
+    # 0단계는 전투 전 능력치 표시, 필살기는 1단계에 컷인을 추가한다.
     attack_phase = 0
     attack_timer = 0
     state = STATE_ATTACK
@@ -911,7 +911,7 @@ def finish_attack():
     global selected_unit, attack_target, selected_weapon, attack_weapon, state
     global exchange_leg, counter_weapon, counter_options, enemy_index, base_hp
     global reaction_choice
-    # Ship HP is authoritative, including counterattacks.
+    # 반격으로 인한 피해까지 포함해 전함의 실제 HP를 사용한다.
     ship = find_ship(units)
     if ship is not None:
         base_hp = ship["hp"]
@@ -1020,7 +1020,7 @@ def draw_reaction():
             chance = str(hit_percent(attack_target, selected_unit, weapon, terrain))
             resource = ("A"+str(weapon["ammo"]) if "ammo" in weapon else
                         "E"+str(weapon["en_cost"]) if weapon.get("en_cost") else "")
-            # Remove the separator only when 100% plus a two-digit cost would clip.
+            # 100%와 두 자리 소비량이 넘칠 때만 공백을 생략한다.
             gap = "" if len(chance)==3 and len(resource)==3 else " "
             line = marker + weapon["short"][:3] + gap + chance + "%" + resource
             y=8+8*i
@@ -1167,7 +1167,7 @@ def draw_enemy_status(unit):
 def show_inspect_range(after_move=False):
     global state, inspect_mask, inspect_after_move, inspect_now_mask, inspect_move_mask
     inspect_after_move=after_move
-    # Both masks are cached only while this read-only inspection is open.
+    # 읽기 전용 사거리 확인 중에만 두 범위 데이터를 캐시한다.
     if inspect_now_mask is None:
         inspect_now_mask=threat_tile_mask(inspect_unit,units,terrain,False)
     if after_move and inspect_move_mask is None:
@@ -1245,7 +1245,7 @@ def handle_turn_menu():
         if thumby.buttonB.justPressed():
             state = STATE_TURN_MENU
         elif thumby.buttonA.justPressed():
-            # Unused mobile allies may still counter: acted is unrelated to reactions.
+            # 행동 종료 여부와 무관하게 아군은 적 턴에 반격할 수 있다.
             for u in ready_allies():
                 commit_move(u)
                 u["acted"] = True
@@ -1390,7 +1390,7 @@ def handle_weapon_input():
         selected_weapon = weapon
         cursor_x, cursor_y = selected_unit["x"], selected_unit["y"]
         message = selected_weapon["short"]
-        # Go straight to the nearest legal enemy, so another A starts combat.
+        # 가장 가까운 공격 가능 적을 자동 선택해 A로 바로 전투한다.
         nearest = None
         best_distance = MAP_WIDTH + MAP_HEIGHT
         for target in units:
@@ -1410,7 +1410,7 @@ def handle_target_input():
     elif thumby.buttonD.justPressed(): move_cursor(0, 1)
     elif thumby.buttonL.justPressed(): move_cursor(-1, 0)
     elif thumby.buttonR.justPressed(): move_cursor(1, 0)
-    # A rejected confirmation belongs to the old cursor tile only.
+    # 잘못된 대상 선택 경고는 현재 커서 위치에만 적용한다.
     if previous != (cursor_x, cursor_y):
         message = selected_weapon["short"]
     if thumby.buttonB.justPressed():
@@ -1535,6 +1535,7 @@ def handle_intermission_input():
         _, _, _, purchased, _, upgrade = UPGRADE_OPTIONS[intermission_stat]
         upgrade(purchased, allies[intermission_index])
     elif thumby.buttonB.justPressed():
+        # 다음 출격이 확정되면 아군 경험치를 저장용 기록에 반영한다.
         for unit in allies:
             experience[unit["id"]] = unit["xp"]
         start_mission(mission_index + 1)
@@ -1610,7 +1611,7 @@ def update():
             if attack_phase == 4:
                 finish_attack()
             else:
-                # Skipping the action still displays its final HP/EN result.
+                # 연출을 건너뛰어도 실제 HP/EN 결과는 보여 준다.
                 if attack_phase in (0,1,2,5):
                     attack_damage = resolve_current_strike()
                 attack_phase = 4
@@ -1673,6 +1674,7 @@ def render():
 def main():
     load_checkpoint()
     gc.collect()
+    # 입력으로 게임 상태를 갱신하고 현재 상태를 화면에 그린다.
     while True:
         update()
         render()

@@ -1,8 +1,8 @@
 """Original single-bit marks for the fictional finisher effects."""
 
 
-# Frame counts at the game's requested 20 FPS. Keep the four Kite weapons
-# separate from RZ's longer finishing move.
+# 게임의 20FPS 기준 애니메이션 프레임 수.
+# 카이트의 네 무장과 RZ의 긴 필살기 프레임을 구분한다.
 KITE_ACTION_TICKS = {"DAGGER": 10, "BURST": 12, "PISTOL": 14, "SNIPE": 18}
 
 
@@ -50,7 +50,7 @@ def draw_finisher_ready(display, effect, tick):
         draw_scope(display, 55, 18, max(3, 7-tick))
         return "AIM"
     if effect == "SALVO":
-        # Three activation marks, one per simultaneous graphical volley lane.
+        # 동시에 발사하는 세 공격 경로에 각각 시작 표시를 그린다.
         for i,y in enumerate((13,18,23)):
             x=45+i*4
             display.drawRectangle(x,y,3,3,0)
@@ -92,13 +92,13 @@ def draw_finisher_fx(display, effect, tick, attacker_x):
             for px in (52,58,64):
                 display.drawLine(px,24,px-2,21-(tick%3),0)
     elif effect == "DAGGER":
-        # A quick approach and a white-panel double slash at the end.
+        # 빠르게 접근한 뒤 흰 화면에서 두 번 베는 연출
         if 6 <= tick <= 8:
             p = min(49, attacker_x + 12)
             display.drawLine(p, 22, p + 8, 11, 0)
             display.drawLine(p + 2, 22, p + 10, 12, 0)
     elif effect == "BURST":
-        # Three pulses in succession; each travels from the held gun to target.
+        # 총에서 적까지 세 발을 차례대로 발사한다.
         progress = tick % 4
         p = 21 + progress * 10
         display.drawLine(p, 18, min(54,p+3), 18, 0)
@@ -115,7 +115,7 @@ def draw_finisher_fx(display, effect, tick, attacker_x):
             if tick == 6:
                 draw_flash(display,22,18)
         else:
-            # A short after-image at the end rather than another strike.
+            # 추가 타격이 아닌 짧은 잔상을 그린다.
             display.drawLine(49,18,54,18,0)
             if tick < 12:
                 display.drawLine(54,16,56,18,0)
@@ -136,8 +136,8 @@ def draw_finisher_fx(display, effect, tick, attacker_x):
             display.drawLine(p + 6 - spread, 16 - spread, p + 7, 16, 0)
             display.drawLine(p + 7, 16, p + 6 - spread, 16 + spread, 0)
     elif effect == "SALVO":
-        # Three separated volleys across high/middle/low lanes, not a beam.
-        # Stagger lane onset so the silhouette has a visible firing rhythm.
+        # 빔이 아니라 상·중·하 세 경로로 나누어 연사한다.
+        # 각 경로의 시작 시간을 달리하여 발사 간격을 표현한다.
         for delay,y in ((0,13),(2,18),(4,23)):
             phase = tick-delay
             if 0 <= phase < 12:

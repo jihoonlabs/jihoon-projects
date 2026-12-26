@@ -10,8 +10,8 @@ HIT_STEP = 1
 EVADE_STEP = 1
 ROUTES = ("REAL", "SUPER")
 
-# Each entry keeps a short briefing label, wall tiles, and enemy spawn tiles
-# together. None preserves the original opening map.
+# 각 맵의 제목, 장애물 위치, 적 출격 위치를 함께 관리한다.
+# None이면 기존 첫 번째 맵을 사용한다.
 OPENINGS = {
     "REAL": (
         ("OUTPOST", None, ((7, 1), (9, 3), (11, 5), (12, 6))),
@@ -108,7 +108,7 @@ def stage_terrain(index, route):
         rows = [["."] * MAP_WIDTH for _ in range(MAP_HEIGHT)]
         for x, y in walls:
             rows[y][x] = "#"
-    # Traversable cover around the central approach: never replace a wall or spawn.
+    # 엄폐 지형은 통과할 수 있으며 장애물이나 출격 위치를 덮지 않는다.
     for x,y in ((4,0),(6,0),(5,2),(7,3),(5,5),(8,7),(12,8)):
         if rows[y][x] == "." and (x,y) not in spawns:
             rows[y][x] = "C"
@@ -144,12 +144,13 @@ def stage_units(index, levels, route="REAL", energy_levels=None, armor_levels=No
             award_experience(unit,experience.get(unit["id"],0))
     return allies + enemies
 
-# Stage-boundary checkpoint only: no mutable combat state or random rolls.
+# 스테이지 경계만 저장한다. 전투 중 상태나 난수는 저장하지 않는다.
 CHECKPOINT_VERSION = 2
 CHECKPOINT_KEY = "campaign_review_v1"
 
 
 def checkpoint_data(route_index, index, levels, experience=None):
+    # 개조/경험치 딕셔너리를 복사해 이후 변경과 저장 기록을 분리한다.
     return [CHECKPOINT_VERSION, route_index, index,
             [dict(group) for group in levels],dict(experience or {})]
 

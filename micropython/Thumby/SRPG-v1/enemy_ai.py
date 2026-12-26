@@ -7,7 +7,7 @@ BOSS = "boss"
 
 
 def place_roles(enemies, stage_index):
-    # Teach one new enemy at a time; the frontmost spawn is usually first.
+    # 초반부터 적 역할을 한 단계씩 소개한다. 가장 앞쪽 적부터 배치한다.
     scout = enemies[0]
     scout.update(role=SCOUT, airborne=True, size=SMALL, hp=360, max_hp=360, move=4, range=1, attack=160)
     if stage_index >= 1:
@@ -70,8 +70,8 @@ def firing_path_costs(enemy, targets, units, terrain):
 
 
 def approach_firing_position(enemy, targets, units, terrain, reached):
-    # No immediate shot: take a legal step along the shortest remaining route.
-    # 255 means unreachable; the existing Manhattan preference is the fallback.
+    # 즉시 공격할 수 없으면 남은 최단 경로를 따라 이동한다.
+    # 255는 도달 불가이며 이 경우 기존 맨해튼 거리 기준을 사용한다.
     costs = firing_path_costs(enemy, targets, units, terrain)
     return min(reached, key=lambda tile: (
         costs[tile[1] * MAP_WIDTH + tile[0]],
@@ -83,7 +83,7 @@ def plan_special_enemy(enemy, allies, units, terrain):
     reached = reachable_tiles(enemy, units, terrain)
     reach = enemy["range"]
     if enemy["role"] == SCOUT:
-        # Prefer pursuing mobile units; use the ship if none are left.
+        # 이동 가능한 아군을 우선 추격하고 없으면 전함을 노린다.
         pursuit = [u for u in allies if u["kind"] != "SHIP"] or allies
 
         def scout_score(tile):
@@ -98,7 +98,7 @@ def plan_special_enemy(enemy, allies, units, terrain):
         def artillery_score(tile):
             distance = min(distance_to(tile, unit) for unit in allies)
             can_fire = distance <= reach
-            # A firing position wins. Among those positions, favor more space.
+            # 공격 가능한 위치를 우선하며 그중 거리가 먼 쪽을 선호한다.
             return not can_fire, -distance if can_fire else distance, reached[tile]
 
         destination = min(reached, key=artillery_score)

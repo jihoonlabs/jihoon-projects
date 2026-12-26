@@ -127,7 +127,7 @@ def create_units():
                        "evasion": evasion, "attack": 200, "move": move,
                        "range": 2, "guard": armor, "weapons": weapons, "xp": 0, "charge": 0,
                        "moved": False, "acted": False})
-    # The battleship doubles as the protected base and a long-range support unit.
+    # 전함은 보호 대상인 기지이자 장거리 지원 유닛이다.
     allies.append({"id": "SH", "team": "ally", "kind": "SHIP",
                    "x": BASE_TILE[0], "y": BASE_TILE[1], "size": LARGE, "hp": BASE_MAX_HP,
                    "max_hp": BASE_MAX_HP, "en": 60, "max_en": 60,
@@ -300,6 +300,7 @@ def award_experience(unit, points):
     """Apply only new level increments; no growth for enemies or beyond cap."""
     if unit["team"] != "ally" or "xp" not in unit or points <= 0:
         return
+    # 경험치 증가 전후의 레벨 차이만큼 능력치를 올린다.
     old = ai_level(unit)
     unit["xp"] = min(AI_XP_CAP, unit["xp"]+points)
     gained = ai_level(unit)-old
@@ -327,6 +328,7 @@ def apply_support(ship, target):
     preview = support_preview(ship, target)
     if preview is None:
         return False
+    # 미리 계산한 보급량만 적용하여 최대치를 넘지 않게 한다.
     hp,en,_ = preview
     target["hp"] += hp
     target["en"] += en
@@ -396,7 +398,7 @@ def resolve_attack(attacker, defender, special=False, weapon=None, roll=0,
         cost = weapon.get("en_cost", 0)
         if cost:
             attacker["en"] -= cost
-        # Charge changes only on a resolved legal strike, even on a miss.
+        # 공격이 확정되면 빗나가도 충전량을 갱신한다.
         if "charge" in attacker:
             attacker["charge"] = (0 if weapon.get("finisher")
                                   else min(CHARGE_MAX, attacker["charge"]+1))
@@ -404,7 +406,7 @@ def resolve_attack(attacker, defender, special=False, weapon=None, roll=0,
         commit_move(attacker)
         attacker["acted"] = True
     chance = max(5, hit_percent(attacker, defender, weapon, terrain) - hit_penalty)
-    # Consume on a resolved legal strike, including misses; preview is read-only.
+    # 공격을 확정할 때만 스킬을 소비한다. 미리보기에서는 변경하지 않는다.
     if attacker.get("skill") == "AIM":
         attacker.pop("skill")
     if defender.get("skill") == "EVA":
@@ -429,7 +431,7 @@ def resolve_base_attack(attacker, base_hp):
 
 
 def find_ship(units):
-    # The pinned RP2040 MicroPython supports next(iterator), not next(iterator, default).
+    # 현재 RP2040 MicroPython에서는 next(iterator, default)를 지원하지 않는다.
     for unit in units:
         if unit["kind"] == "SHIP":
             return unit

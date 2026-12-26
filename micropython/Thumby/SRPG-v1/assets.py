@@ -1,7 +1,7 @@
 """Hand-authored monochrome mech pixel art for the standard Thumby."""
 
-# '.' is transparent, '#' is ink, 'x' is a carved white/black detail,
-# and ':' is a sparse halftone dot.  Battle silhouettes are 16x16 pixels.
+# '.'는 투명, '#'은 검은 선, 'x'는 흑백 세부 표현이다.
+# ':'는 성긴 점무늬다. 전투 기체 그림은 16×16 픽셀이다.
 REAL_ICON = (
     "...##...",
     "..####..",
@@ -128,8 +128,8 @@ def draw_bitmap(display, x, y, rows, scale=1, mirror=False):
             else:
                 display.drawFilledRectangle(draw_x, draw_y, scale, scale, color)
 
-# Original manga action illustrations, reduced to 72x40 and packed VLSB.
-# Each frame is 360 bytes; the OLED blit displays it in one hardware-sized pass.
+# 오리지널 만화풍 전투 삽화를 72×40 VLSB 비트맵으로 축소한다.
+# 프레임당 360바이트로 화면 크기에 맞춰 한 번에 그린다.
 REAL_CUTIN = bytearray((
     0x24, 0x60, 0x20, 0x20, 0x20, 0x20, 0x24, 0x60, 0x20, 0x20, 0x20, 0x20,
     0x94, 0xd0, 0x90, 0x90, 0x90, 0x90, 0x94, 0xd0, 0x90, 0x90, 0x90, 0x90,
@@ -261,7 +261,7 @@ SHIP_CUTIN = bytearray((
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x01,
 ))
 
-# Original 16x16 unit sprites. Negative space keeps their armor readable in 1-bit.
+# 오리지널 16×16 기체 도트. 흑백에서도 장갑 윤곽을 구분할 여백을 둔다.
 CUSTOM_BATTLE = {
     "RZ": (
         '................',
@@ -464,7 +464,7 @@ CUSTOM_BATTLE = {
 }
 
 
-# Original enemy-role silhouettes: airborne scout and tracked artillery.
+# 적 역할별 오리지널 도트: 공중 정찰기와 궤도형 포격기.
 ENEMY_ROLE_BATTLE = {
     'scout': (
         '................',
