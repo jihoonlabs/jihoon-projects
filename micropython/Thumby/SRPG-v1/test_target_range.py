@@ -61,6 +61,22 @@ class TargetRangeTests(unittest.TestCase):
         self.assertEqual(squares,set())
         self.assertIn("SNIP R5 T0",[t for t,_,_ in fake_display.text])
 
+    def test_highlights_share_one_legality_scan_per_frame(self):
+        self.kite["charge"]=2
+        game.selected_weapon=self.kite["weapons"][-1]
+        with patch.object(game,"attack_target_error",wraps=game.attack_target_error) as check:
+            marks,_=self.markers()
+        self.assertEqual(check.call_count,len(game.units))
+        self.assertEqual(marks,{self.marker(self.foe),self.marker(self.far)})
+        # 재진입 또는 변화 시 이전 프레임의 판정은 남지 않는다.
+        self.foe["hp"]=0
+        game.cursor_x,game.cursor_y=8,1
+        with patch.object(game,"attack_target_error",wraps=game.attack_target_error) as check:
+            marks,_=self.markers()
+        self.assertEqual(check.call_count,len(game.units))
+        self.assertEqual(marks,{self.marker(self.far)})
+        self.assertIn("SNIP R5 T1",[t for t,_,_ in fake_display.text])
+
     def test_legality_shared_with_attack_confirmation(self):
         weapon=game.selected_weapon
         self.assertEqual(attack_target_error(self.kite,self.foe,weapon),"NO AIR")

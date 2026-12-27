@@ -312,11 +312,13 @@ def draw_map():
                       if selected_unit is not None and state == STATE_MOVE else ())
     targeting = state == STATE_TARGET and selected_unit is not None and selected_weapon is not None
     weapon_ready = targeting and can_use_weapon(selected_unit, selected_weapon)
-    target_count = 0
+    legal_target_tiles = ()
     if weapon_ready:
-        for target in units:
-            if attack_target_error(selected_unit,target,selected_weapon) is None:
-                target_count += 1
+        # 한 프레임의 공격 가능 좌표를 한 번만 계산한다.
+        # 대상 수, 선택 강조, 밑줄이 같은 판정 결과를 사용한다.
+        legal_target_tiles = {(target["x"], target["y"]) for target in units
+                              if attack_target_error(selected_unit,target,selected_weapon) is None}
+    target_count = len(legal_target_tiles)
     visible_units = visible_unit_tiles(units, camera_x, camera_y)
     # 기본 맵은 전체 화면으로 두고 선택했을 때만 상세 정보를 표시한다.
     for vy in range(VIEW_TILES_H):
@@ -338,8 +340,8 @@ def draw_map():
                     display.drawRectangle(x+1,y+1,6,6,1)
                     display.drawLine(x+2,y+4,x+5,y+4,1)
             if unit is not None:
-                chosen_target = (weapon_ready and (wx,wy)==(cursor_x,cursor_y)
-                                 and attack_target_error(selected_unit,unit,selected_weapon) is None)
+                chosen_target = ((wx,wy)==(cursor_x,cursor_y)
+                                 and (wx,wy) in legal_target_tiles)
                 draw_unit_token(display, x, y, unit, chosen_target)
                 if tile == "C":
                     display.setPixel(x,y+7,1)
@@ -360,7 +362,7 @@ def draw_map():
                         display.drawFilledRectangle(x+1,y+1,6,6,1)
                         if tile == "C":
                             display.drawLine(x+2,y+4,x+5,y+4,0)
-                    elif attack_target_error(selected_unit,unit,selected_weapon) is None:
+                    elif (wx,wy) in legal_target_tiles:
                         # 실제로 공격 가능한 적만 밑줄로 표시한다.
                         display.drawLine(x+1,y+7,x+6,y+7,1)
             elif state == STATE_SUPPORT and support_preview(selected_unit,unit) is not None:
