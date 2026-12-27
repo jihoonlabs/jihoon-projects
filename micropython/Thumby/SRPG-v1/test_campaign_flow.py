@@ -178,7 +178,13 @@ class CampaignFlowTests(unittest.TestCase):
     def test_super_complete_campaign_with_checkpoint_reload(self):
         self.check_full_campaign(1, 20261227)
 
-    def check_full_campaign(self, route, seed):
+    def test_real_complete_campaign_without_upgrades(self):
+        self.check_full_campaign(0, 20261228, upgrades=False)
+
+    def test_super_complete_campaign_without_upgrades(self):
+        self.check_full_campaign(1, 20261229, upgrades=False)
+
+    def check_full_campaign(self, route, seed, upgrades=True):
         # 고정 시드로 재현하되 실제 행동마다 명중/빗나감은 난수로 결정한다.
         rng = random.Random(seed)
         with patch.object(game, "roll_attack", side_effect=lambda: rng.randrange(100)):
@@ -206,9 +212,10 @@ class CampaignFlowTests(unittest.TestCase):
                 expected = dict(purchased)
                 xp = {u["id"]: u["xp"] for u in allies}
                 for index, ally in enumerate(allies):
-                    self.press("A")
-                    if stat != 1 or uses_energy(ally):
-                        expected[ally["id"]] = min(10, expected.get(ally["id"], 0) + 1)
+                    if upgrades:
+                        self.press("A")
+                        if stat != 1 or uses_energy(ally):
+                            expected[ally["id"]] = min(10, expected.get(ally["id"], 0) + 1)
                     if index + 1 < len(allies):
                         self.press("D")
                 self.assertEqual(purchased, expected)
@@ -217,6 +224,9 @@ class CampaignFlowTests(unittest.TestCase):
                 self.assertTrue(valid_checkpoint(saved))
                 self.assertEqual(saved[:3], [2, route, stage + 1])
                 self.assertEqual(saved[3][stat], expected)
+                if not upgrades:
+                    # 개조를 건너뛰어도 경험치와 양쪽 루트 진행은 유지된다.
+                    self.assertEqual(saved[3], [{}, {}, {}, {}, {}])
                 self.assertTrue(all(saved[4][uid] == value for uid, value in xp.items()))
                 deployed = copy.deepcopy(game.units)
                 # 저장 후 제목 화면에서 다시 불러와 기체 상태 전부가 같은지 확인한다.
