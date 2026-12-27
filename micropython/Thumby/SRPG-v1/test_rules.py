@@ -79,6 +79,34 @@ class SRPGRulesTests(unittest.TestCase):
         self.assertNotIn((5, 2), reached)
         self.assertNotIn((2, 1), reached)
 
+    def test_reachable_tiles_snapshots_live_occupancy_once(self):
+        class CountingRoster(list):
+            def __init__(self, units):
+                super().__init__(units)
+                self.scans = 0
+
+            def __iter__(self):
+                self.scans += 1
+                return super().__iter__()
+
+        unit = self.units[0]
+        blocker = self.units[1]
+        blocker.update(x=2, y=2)
+        roster = CountingRoster(self.units)
+        self.assertNotIn((2, 2), reachable_tiles(unit, roster))
+        self.assertEqual(roster.scans, 1)
+        # 다음 탐색은 현재 HP와 위치를 사용하며 이전 점유표를 재사용하지 않는다.
+        blocker["hp"] = 0
+        self.assertIn((2, 2), reachable_tiles(unit, roster))
+        self.assertEqual(roster.scans, 2)
+        blocker.update(hp=500, x=1, y=1)
+        self.assertNotIn((1, 1), reachable_tiles(unit, roster))
+        self.assertIn((2, 2), reachable_tiles(unit, roster))
+        self.assertEqual(roster.scans, 4)
+        ship = next(u for u in self.units if u["kind"] == "SHIP")
+        self.assertEqual(reachable_tiles(ship, roster), {BASE_TILE: 0})
+        self.assertEqual(roster.scans, 4)
+
     def test_attack_range_uses_manhattan_distance(self):
         attacker = self.units[0]
         target = self.units[3]

@@ -183,6 +183,15 @@ def tile_is_open(x, y, units, moving_unit=None, terrain=MAP_TERRAIN):
 def reachable_tiles(unit, units, terrain=MAP_TERRAIN):
     """Breadth-first movement range, respecting terrain and occupied tiles."""
     reached = {(unit["x"], unit["y"]): 0}
+    if unit["move"] <= 0:
+        return reached
+    # 탐색 전 생존 기체들의 점유 칸을 한 번만 기록한다.
+    occupied = bytearray(MAP_WIDTH * MAP_HEIGHT)
+    for other in units:
+        x, y = other["x"], other["y"]
+        if (other is not unit and other["hp"] > 0
+                and 0 <= x < MAP_WIDTH and 0 <= y < MAP_HEIGHT):
+            occupied[y * MAP_WIDTH + x] = 1
     queue = [(unit["x"], unit["y"])]
     cursor = 0
     while cursor < len(queue):
@@ -193,7 +202,9 @@ def reachable_tiles(unit, units, terrain=MAP_TERRAIN):
             continue
         for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
             point = (nx, ny)
-            if point not in reached and tile_is_open(nx, ny, units, unit, terrain):
+            if (point not in reached and 0 <= nx < MAP_WIDTH
+                    and 0 <= ny < MAP_HEIGHT and point != BASE_TILE
+                    and terrain[ny][nx] != "#" and not occupied[ny * MAP_WIDTH + nx]):
                 reached[point] = distance + 1
                 queue.append(point)
     return reached
