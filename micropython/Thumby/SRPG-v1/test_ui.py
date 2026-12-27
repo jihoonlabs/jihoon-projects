@@ -70,6 +70,22 @@ class SRPGMenuTests(unittest.TestCase):
         for name in ("U", "D", "L", "R", "A", "B"):
             getattr(fake_thumby, "button" + name).edge = False
 
+    def test_ship_support_level_up_keeps_base_hp_in_sync(self):
+        game.start_mission(0)
+        self.addCleanup(game.start_mission, 0)
+        ship = next(u for u in game.units if u["kind"] == "SHIP")
+        ally = next(u for u in game.units if u["kind"] != "SHIP" and u["team"] == "ally")
+        ship["xp"] = 3
+        ally.update(x=1, y=0, hp=ally["hp"]-100)
+        game.cursor_x, game.cursor_y = ship["x"], ship["y"]
+        before = ship["hp"]
+        for key in "AUA":
+            self.press(key, game.update)
+        self.assertEqual(game.state, game.STATE_SUPPORT)
+        self.press("A", game.update)
+        self.assertEqual(ship["hp"], before+20)
+        self.assertEqual(game.base_hp, ship["hp"])
+
     def test_full_screen_menus_skip_hidden_map_draw(self):
         game.start_mission(0)
         self.addCleanup(game.start_mission,0)

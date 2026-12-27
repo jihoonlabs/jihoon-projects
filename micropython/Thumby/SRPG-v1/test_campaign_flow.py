@@ -105,6 +105,7 @@ class CampaignFlowTests(unittest.TestCase):
                 self.assertEqual((target["hp"]-before_hp,target["en"]-before_en),expected[:2])
                 self.assertEqual(sum(w["ammo"] for w in target["weapons"] if "ammo" in w)-sum(before_ammo),expected[2])
                 self.assertEqual((ship["en"],ship["xp"]),(ship_en-8,min(36,ship_xp+1)))
+                self.assertEqual(game.base_hp,ship["hp"])
                 self.supports+=1
                 return
         reached=reachable_tiles(unit,game.units,game.terrain)

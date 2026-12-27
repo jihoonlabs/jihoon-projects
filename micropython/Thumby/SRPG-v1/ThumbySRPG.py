@@ -1342,7 +1342,7 @@ def handle_command_input():
 
 
 def handle_support_input():
-    global state, selected_unit, cursor_x, cursor_y
+    global state, selected_unit, cursor_x, cursor_y, base_hp
     if thumby.buttonU.justPressed(): move_cursor(0,-1)
     elif thumby.buttonD.justPressed(): move_cursor(0,1)
     elif thumby.buttonL.justPressed(): move_cursor(-1,0)
@@ -1352,6 +1352,8 @@ def handle_support_input():
         state = STATE_COMMAND
     elif thumby.buttonA.justPressed():
         if apply_support(selected_unit,unit_at(units,cursor_x,cursor_y)):
+            # 보급 경험치로 오른 전함 HP를 기지 HP에도 즉시 반영한다.
+            base_hp = selected_unit["hp"]
             selected_unit = None
             state = STATE_MAP
             if all_allies_acted():
