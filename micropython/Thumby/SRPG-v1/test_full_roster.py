@@ -72,6 +72,29 @@ class FullRosterTests(unittest.TestCase):
         roles = {u.get("role"): bytes(game.mech_frame(u,"idle",None)) for u in enemies}
         self.assertEqual(len(set(roles.values())),4)
 
+    def test_non_infantry_effects_reuse_same_body_bitmap(self):
+        roster = [u for u in stage_units(7,{})
+                  if u["id"] not in ("RK", "RZ")]
+        self.addCleanup(game.POSE_FRAMES.clear)
+        for unit in roster:
+            game.POSE_FRAMES.clear()
+            first = game.mech_frame(unit, "idle", None)
+            for effect in ("CANNON", "SLASH", "BIT", "PISTOL"):
+                self.assertIs(game.mech_frame(unit, "idle", effect), first)
+            self.assertEqual(len(game.POSE_FRAMES), 1)
+
+    def test_infantry_fallback_reuses_burst_but_keeps_weapon_layers(self):
+        self.addCleanup(game.POSE_FRAMES.clear)
+        for uid in ("RK", "RZ"):
+            game.POSE_FRAMES.clear()
+            unit = next(u for u in stage_units(3,{}) if u["id"] == uid)
+            burst = game.mech_frame(unit, "idle", "BURST")
+            self.assertIs(game.mech_frame(unit, "idle", None), burst)
+            self.assertIs(game.mech_frame(unit, "idle", "UNKNOWN"), burst)
+            dagger = game.mech_frame(unit, "idle", "DAGGER")
+            self.assertNotEqual(dagger, burst)
+            self.assertEqual(len(game.POSE_FRAMES), 2)
+
     def test_every_finisher_draws_for_its_whole_duration(self):
         class Bounds:
             def setPixel(self,x,y,c):

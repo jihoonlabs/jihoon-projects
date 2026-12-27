@@ -709,6 +709,13 @@ def mech_frame(unit, pose, effect):
     variant = attack_timer % 2 if pose == "walk" else 0
     identity = uid if unit["team"] == "ally" or uid == "BX" else unit.get("role","enemy")
     size = unit.get("size", MEDIUM)
+    # 무기 도트가 몸체에 포함되는 보병형만 무기별 캐시를 사용한다.
+    layers = (assets.KITE_WEAPON_LAYERS if uid == "RK" else
+              assets.RZ_WEAPON_LAYERS if uid == "RZ" else None)
+    if layers is None:
+        effect = None
+    elif effect not in layers:
+        effect = "BURST"
     key = (identity, size, pose, effect, variant)
     if key in POSE_FRAMES:
         return POSE_FRAMES[key]
@@ -741,9 +748,8 @@ def mech_frame(unit, pose, effect):
                         y -= 1
                     ink(x,y)
     place(rows)
-    if uid in ("RK","RZ"):
-        layers = assets.KITE_WEAPON_LAYERS if uid == "RK" else assets.RZ_WEAPON_LAYERS
-        place(layers.get(effect,layers["BURST"]))
+    if layers is not None:
+        place(layers[effect])
     # 264KB 기기에서 모든 자세 데이터를 보관하지 않도록 캐시를 제한한다.
     if len(POSE_FRAMES) >= 24:
         POSE_FRAMES.clear()

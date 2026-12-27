@@ -1,0 +1,115 @@
+# Thumby SRPG Python 코드 읽기
+
+이 게임은 72×40 흑백 화면에서 동작하는 턴제 로봇 전략 게임입니다. 화면을 그리는 코드와 게임의 규칙을 나누어 두었기 때문에, 기기 없이도 일반 Python으로 전투·이동·캠페인을 검증할 수 있습니다.
+
+## 1. 어떤 파일부터 읽을까?
+
+| 파일 | 역할 | 먼저 볼 함수 |
+| --- | --- | --- |
+| `ThumbySRPG.py` | 버튼 입력, 화면, 게임 상태 전환 | `main`, `update`, `render` |
+| `rules.py` | 기체 데이터, 이동, 명중, 피해, 보급, 경험치 | `create_units`, `reachable_tiles`, `resolve_attack` |
+| `campaign.py` | 스테이지, 분기 합류, 개조, 저장 데이터 | `stage_units`, `valid_checkpoint` |
+| `enemy_ai.py` | 적의 이동 위치와 공격 대상 결정 | `plan_regular_enemy`, `plan_special_enemy` |
+| `assets.py`, `finisher_fx.py` | 도트 그림과 전투 연출 | 전투용 그림, 효과 함수 |
+
+## 2. 게임이 움직이는 이유: 반복과 상태
+
+`main()`의 핵심은 게임이 켜져 있는 동안 입력 처리와 그리기를 계속 반복하는 것입니다. 화면에 그린 그림 자체가 움직이는 것이 아니라, 변수를 바꾸고 다음 프레임에 다시 그립니다.
+
+예를 들어 `move_cursor()`:
+
+```python
+def move_cursor(dx, dy):
+    global cursor_x, cursor_y
+    cursor_x = max(0, min(MAP_WIDTH - 1, cursor_x + dx))
+    cursor_y = max(0, min(MAP_HEIGHT - 1, cursor_y + dy))
+```
+
+오른쪽 버튼을 누르면 `move_cursor(1, 0)`이 실행됩니다. 현재 x 좌표에 1을 더한 뒤 0~14 범위로 제한합니다. `min()`과 `max()`는 Python 내장 함수이고, `MAP_WIDTH`, `cursor_x`는 이 게임이 정의한 변수/상수입니다. `thumby.buttonR.justPressed()`와 `thumby.display`는 기기의 API입니다.
+
+버튼 A도 항상 같은 동작을 하지는 않습니다. `update()`가 현재 `state`를 검사해서 맵에서는 기체 선택, 명령 창에서는 무기 선택, 전투 대상 화면에서는 공격 확정으로 처리합니다. 이런 구조를 **상태 머신**이라고 부릅니다.
+
+## 3. 기체는 딕셔너리, 편성은 리스트
+
+`create_units()`에서는 하나의 기체를 키와 값으로 구성된 딕셔너리로 만들고 리스트에 넣습니다. 예를 들어 `unit["hp"]`는 현재 체력을 읽고, `unit["hp"] -= 20`은 20만큼 체력을 줄입니다.
+
+카이트와 RZ의 첫 세 무장은 공통 생성 함수로 만듭니다.
+
+```python
+weapons[:3] = infantry_weapons((175, 155, 145))
+```
+
+`[:3]`은 리스트 처음 세 칸을 뜻합니다. 함수가 새로운 리스트와 딕셔너리를 반환하므로 두 기체의 탄약은 서로 공유되지 않습니다. 동일한 리스트를 복사 없이 두 기체에 대입하면 한쪽의 탄약 감소가 다른 쪽에도 반영될 수 있습니다.
+
+## 4. 이동 범위: 네 방향으로 한 칸씩
+
+`rules.py`의 `reachable_tiles()`는 현재 위치를 거리 0으로 기록합니다. 이후 큐에 들어 있는 위치를 차례로 꺼내 네 방향을 확인합니다.
+
+```python
+for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+    point = (nx, ny)
+    if (point not in reached and 0 <= nx < MAP_WIDTH
+            and 0 <= ny < MAP_HEIGHT and point != BASE_TILE
+            and terrain[ny][nx] != "#" and not occupied[ny * MAP_WIDTH + nx]):
+        reached[point] = distance + 1
+        queue.append(point)
+```
+
+예를 들어 이동력 3이면 거리 3인 칸까지 기록됩니다. 벽, 맵 밖, 생존 기체가 있는 칸은 건너뜁니다. 이것은 **너비 우선 탐색(BFS)** 입니다. 단순히 x/y 거리만 계산하면 벽 너머까지 이동 가능하다고 잘못 표시할 수 있습니다. 큐를 리스트로 보관하고 인덱스만 증가시켜 맨 앞 원소를 계속 삭제하는 비용도 피합니다.
+
+`occupied`는 15×10=150바이트의 점유표입니다. `y * MAP_WIDTH + x`는 2차원 좌표를 일차원 인덱스로 바꿉니다. 이 값은 화면 픽셀이 아니라 맵의 칸을 나타냅니다.
+
+## 5. 전투: 계산을 그리기와 분리
+
+`damage_for()`:
+
+```python
+def damage_for(attacker, defender, power, terrain=None):
+    armor = terrain_armor(defender, terrain)
+    size_gap = max(0, defender.get("size", MEDIUM) - attacker.get("size", MEDIUM))
+    return max(1, max(0, power - armor) * (100 - 10 * size_gap) // 100)
+```
+
+공격력 155, 장갑 50, 크기 차이 1이라면 (155-50)×90%를 정수로 계산하여 94 피해가 됩니다. `//`는 정수 나눗셈입니다. `dict.get("size", MEDIUM)`은 키가 없다면 기본값을 반환합니다.
+
+공격 버튼을 눌러 확정하면 `resolve_attack()`이 탄약/EN과 충전량을 갱신하고 명중·피해를 처리합니다. `battle_forecast()`는 같은 명중/피해 함수를 읽기만 하므로 미리보기를 열거나 닫아도 탄약을 소비하지 않습니다. 전투 연출은 계산 결과를 화면에 나타냅니다.
+
+## 6. 경험치와 개조
+
+`award_experience()`는 경험치를 제한하고 레벨 전후의 차이로 능력치를 올립니다. 예를 들어 XP 3인 기체가 공격 경험치 1점을 얻으면 LV1에서 LV2가 되어 최대 HP와 현재 HP가 20 증가하고 명중률이 1%p 오릅니다.
+
+개조와 경험치는 별도의 데이터입니다. 인터미션에서 구입한 개조량을 확정하고, 출격 단계가 바뀔 때 `checkpoint_data()`가 기록을 복사합니다. 저장에는 캠페인 경계만 기록하며 전투 중 좌표·탄약·난수 상태까지 저장하지 않습니다.
+
+## 7. 전투 도트 캐시: 같은 데이터는 재사용
+
+`mech_frame()`은 기존 16×16 도트를 세로 20픽셀 비트맵으로 변환합니다. 같은 자세를 그릴 때마다 다시 변환하지 않도록 `POSE_FRAMES` 딕셔너리를 사용합니다.
+
+```python
+layers = (assets.KITE_WEAPON_LAYERS if uid == "RK" else
+          assets.RZ_WEAPON_LAYERS if uid == "RZ" else None)
+if layers is None:
+    effect = None
+elif effect not in layers:
+    effect = "BURST"
+key = (identity, size, pose, effect, variant)
+if key in POSE_FRAMES:
+    return POSE_FRAMES[key]
+```
+
+보병형 RK/RZ는 무기가 몸체 도트에 포함되므로 무기별로 다른 그림이 필요합니다. 다른 기체는 무기 효과를 별도 연출로 그려서, 같은 자세의 몸체 데이터는 동일합니다. 이 차이를 캐시 키에 반영하면 동일한 몸체 비트맵이 여러 개 만들어지지 않습니다. 일부 효과 이름이 없거나 등록되지 않았을 때 보병형은 기존 BURST 도트로 대체합니다.
+
+`key`는 튜플이고 튜플을 딕셔너리의 키로 사용할 수 있습니다. 필요한 구분값만 키에 남기는 것이 중요합니다. 캐시 최대 크기는 기존과 같은 24개이며, 피해·명중·탄약·기체 디자인은 바뀌지 않습니다.
+
+## 8. 직접 시험하기
+
+SRPG-v1 폴더에서 일반 Python을 사용합니다.
+
+```bash
+python -m unittest discover -q
+python -m unittest -v test_rules
+python -m unittest -v test_full_roster
+```
+
+`test_ui.py`에는 기기의 버튼과 화면을 흉내 내는 테스트용 객체가 있습니다. 실제 화면 대신 그려야 할 문자/픽셀을 보관하므로, Mac이나 PC에서도 게임 상태를 검사할 수 있습니다. 다만 이 검사는 물리 기기에서의 프레임 속도나 메모리 사용량을 보장하지는 않습니다.
+
+추천 읽기 순서: `move_cursor()` → `update()` → `reachable_tiles()` → `resolve_attack()` → `mech_frame()`. 각 함수의 입력, 변경하는 데이터, 반환값을 순서대로 따라가 보세요.
