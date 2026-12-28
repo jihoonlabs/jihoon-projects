@@ -69,18 +69,19 @@ def firing_path_costs(enemy, targets, units, terrain):
     return costs
 
 
-def approach_firing_position(enemy, targets, units, terrain, reached):
+def approach_firing_position(enemy, targets, units, terrain, reached, order):
     # 즉시 공격할 수 없으면 남은 최단 경로를 따라 이동한다.
     # 255는 도달 불가이며 이 경우 기존 맨해튼 거리 기준을 사용한다.
     costs = firing_path_costs(enemy, targets, units, terrain)
-    return min(reached, key=lambda tile: (
+    return min(order, key=lambda tile: (
         costs[tile[1] * MAP_WIDTH + tile[0]],
         min(distance_to(tile, target) for target in targets), reached[tile]))
 
 def plan_special_enemy(enemy, allies, units, terrain):
     """Return a reachable destination and an in-range target (if any)."""
     origin = (enemy["x"], enemy["y"])
-    reached = reachable_tiles(enemy, units, terrain)
+    # 점수가 같은 후보는 BFS 발견 순서로 선택한다. dict 순서와 무관하다.
+    reached, order = reachable_tiles(enemy, units, terrain, with_order=True)
     reach = enemy["range"]
     if enemy["role"] == SCOUT:
         # 이동 가능한 아군을 우선 추격하고 없으면 전함을 노린다.
@@ -90,9 +91,9 @@ def plan_special_enemy(enemy, allies, units, terrain):
             distance = min(distance_to(tile, unit) for unit in pursuit)
             return distance, reached[tile]
 
-        destination = min(reached, key=scout_score)
+        destination = min(order, key=scout_score)
         if scout_score(destination)[0] > reach:
-            destination = approach_firing_position(enemy, pursuit, units, terrain, reached)
+            destination = approach_firing_position(enemy, pursuit, units, terrain, reached, order)
         targets = [u for u in pursuit if distance_to(destination, u) <= reach]
     else:
         def artillery_score(tile):
@@ -101,9 +102,9 @@ def plan_special_enemy(enemy, allies, units, terrain):
             # 공격 가능한 위치를 우선하며 그중 거리가 먼 쪽을 선호한다.
             return not can_fire, -distance if can_fire else distance, reached[tile]
 
-        destination = min(reached, key=artillery_score)
+        destination = min(order, key=artillery_score)
         if artillery_score(destination)[0]:
-            destination = approach_firing_position(enemy, allies, units, terrain, reached)
+            destination = approach_firing_position(enemy, allies, units, terrain, reached, order)
         targets = []
     if not targets:
         targets = [u for u in allies if distance_to(destination, u) <= reach]
@@ -112,16 +113,17 @@ def plan_special_enemy(enemy, allies, units, terrain):
 
 def plan_regular_enemy(enemy, allies, units, terrain):
     """Close on an available ally, rather than marching blindly to the base."""
-    reached = reachable_tiles(enemy, units, terrain)
+    # 점수가 같은 후보는 BFS 발견 순서로 선택한다. dict 순서와 무관하다.
+    reached, order = reachable_tiles(enemy, units, terrain, with_order=True)
     reach = enemy["range"]
     def score(tile):
         distance = min(distance_to(tile, u) for u in allies)
         if distance <= reach:
             return 0, reached[tile], distance
         return 1, distance, reached[tile]
-    destination = min(reached, key=score)
+    destination = min(order, key=score)
     if score(destination)[0]:
-        destination = approach_firing_position(enemy, allies, units, terrain, reached)
+        destination = approach_firing_position(enemy, allies, units, terrain, reached, order)
     targets = [u for u in allies if distance_to(destination, u) <= reach]
     target = min(targets, key=lambda u: distance_to(destination,u)) if targets else None
     return destination, target

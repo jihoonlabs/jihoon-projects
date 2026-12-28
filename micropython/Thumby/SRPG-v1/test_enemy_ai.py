@@ -208,3 +208,41 @@ class EnemyDetourTests(unittest.TestCase):
             destination, target = plan_regular_enemy(enemy, [ally], [enemy, ally], terrain)
         self.assertNotEqual(destination, (5, 4))
         self.assertIsNone(target)
+
+
+class EnemyDeterminismTests(unittest.TestCase):
+    def test_equal_score_uses_bfs_order_not_dictionary_iteration(self):
+        from unittest.mock import patch
+        from enemy_ai import plan_regular_enemy, plan_special_enemy
+        for role, planner, reach in ((None, plan_regular_enemy, 1),
+                                     (SCOUT, plan_special_enemy, 1),
+                                     (ARTILLERY, plan_special_enemy, 4)):
+            with self.subTest(role=role):
+                ally = create_units()[0]
+                enemy = next(u for u in create_units() if u["team"] == "enemy")
+                ally.update(x=4,y=3)
+                enemy.update(x=8,y=5,move=2,range=reach)
+                if role is not None:
+                    enemy["role"] = role
+                args=(enemy,[ally],[enemy,ally],FLOOR)
+                expected=planner(*args)
+
+                def shuffled(unit, roster, terrain, with_order=False):
+                    if with_order:
+                        reached,order=reachable_tiles(unit,roster,terrain,with_order=True)
+                        return dict(reversed(list(reached.items()))),order
+                    reached=reachable_tiles(unit,roster,terrain)
+                    return dict(reversed(list(reached.items())))
+
+                with patch("enemy_ai.reachable_tiles",side_effect=shuffled):
+                    self.assertEqual(planner(*args),expected)
+
+    def test_order_is_bfs_and_zero_move_has_origin(self):
+        unit=create_units()[0]
+        unit.update(x=7,y=5,move=1)
+        reached,order=reachable_tiles(unit,[unit],FLOOR,with_order=True)
+        self.assertEqual(order,[(7,5),(8,5),(6,5),(7,6),(7,4)])
+        self.assertEqual(set(order),set(reached))
+        unit["move"]=0
+        self.assertEqual(reachable_tiles(unit,[unit],FLOOR,with_order=True),
+                         ({(7,5):0},[(7,5)]))

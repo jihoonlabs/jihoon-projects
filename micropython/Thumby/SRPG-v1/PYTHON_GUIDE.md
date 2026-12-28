@@ -59,6 +59,15 @@ for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
 
 `occupied`는 15×10=150바이트의 점유표입니다. `y * MAP_WIDTH + x`는 2차원 좌표를 일차원 인덱스로 바꿉니다. 이 값은 화면 픽셀이 아니라 맵의 칸을 나타냅니다.
 
+### 동점인 이동 후보도 일정하게 선택하기
+
+```python
+reached, order = reachable_tiles(enemy, units, terrain, with_order=True)
+destination = min(order, key=score)
+```
+
+`reached`는 좌표별 이동 거리 딕셔너리이고, `order`는 BFS가 발견한 좌표의 리스트입니다. `min(..., key=score)`는 점수가 같으면 먼저 만난 항목을 선택합니다. PC Python과 MicroPython의 딕셔너리 순회 순서가 달라지면 같은 점수의 적이 다른 칸으로 움직일 수 있습니다. 이미 BFS에 있는 리스트를 함께 반환하면 거리와 이동 순서가 분리되어, 두 환경에서 똑같은 동점 결과를 얻을 수 있습니다. 전투 능력치나 난이도 자체는 변경하지 않습니다.
+
 ## 5. 전투: 계산을 그리기와 분리
 
 `damage_for()`:

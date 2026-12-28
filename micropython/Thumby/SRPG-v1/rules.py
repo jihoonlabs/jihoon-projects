@@ -180,11 +180,12 @@ def tile_is_open(x, y, units, moving_unit=None, terrain=MAP_TERRAIN):
     return True
 
 
-def reachable_tiles(unit, units, terrain=MAP_TERRAIN):
+def reachable_tiles(unit, units, terrain=MAP_TERRAIN, with_order=False):
     """Breadth-first movement range, respecting terrain and occupied tiles."""
-    reached = {(unit["x"], unit["y"]): 0}
+    origin = (unit["x"], unit["y"])
+    reached = {origin: 0}
     if unit["move"] <= 0:
-        return reached
+        return (reached, [origin]) if with_order else reached
     # 탐색 전 생존 기체들의 점유 칸을 한 번만 기록한다.
     occupied = bytearray(MAP_WIDTH * MAP_HEIGHT)
     for other in units:
@@ -192,7 +193,7 @@ def reachable_tiles(unit, units, terrain=MAP_TERRAIN):
         if (other is not unit and other["hp"] > 0
                 and 0 <= x < MAP_WIDTH and 0 <= y < MAP_HEIGHT):
             occupied[y * MAP_WIDTH + x] = 1
-    queue = [(unit["x"], unit["y"])]
+    queue = [origin]
     cursor = 0
     while cursor < len(queue):
         x, y = queue[cursor]
@@ -207,7 +208,8 @@ def reachable_tiles(unit, units, terrain=MAP_TERRAIN):
                     and terrain[ny][nx] != "#" and not occupied[ny * MAP_WIDTH + nx]):
                 reached[point] = distance + 1
                 queue.append(point)
-    return reached
+    # MicroPython의 dict 순회 순서에 의존하지 않는 탐색 순서를 제공한다.
+    return (reached, queue) if with_order else reached
 
 
 def preview_move(unit, destination, units, terrain=MAP_TERRAIN):
