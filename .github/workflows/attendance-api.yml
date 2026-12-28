@@ -3,11 +3,13 @@ name: Attendance API
 on:
   push:
     branches:
-      - feature/attendance-api-v1
-      - epic/attendance-v1
+      - main
+    paths:
+      - 'laravel/**'
+      - '.github/workflows/attendance-api.yml'
   pull_request:
     branches:
-      - epic/attendance-v1
+      - main
     paths:
       - 'laravel/**'
       - '.github/workflows/attendance-api.yml'
