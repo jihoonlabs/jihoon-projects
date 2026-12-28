@@ -26,7 +26,7 @@ from campaign import (ARMOR_STEP, CHECKPOINT_KEY, EN_STEP, EVADE_STEP, HIT_STEP,
                       stage_units, upgrade_accuracy, upgrade_armor, upgrade_en,
                       upgrade_evasion, upgrade_hp, checkpoint_data, valid_checkpoint)
 from rules import (BASE_MAX_HP, BASE_TILE, MAP_HEIGHT,
-                   MAP_WIDTH, MEDIUM, CHARGE_MAX, weapon_use_error, AI_XP_STEP, AI_LEVEL_CAP, ai_level, SKILLS, SKILL_BONUS, SUPPORT_EN_COST, activate_skill, apply_support, alive_units, attack_target_error, attackable_count_from,
+                   MAP_WIDTH, MEDIUM, MECH_SIZES, CHARGE_MAX, weapon_use_error, AI_XP_STEP, AI_LEVEL_CAP, ai_level, SKILLS, SKILL_BONUS, SUPPORT_EN_COST, activate_skill, apply_support, alive_units, attack_target_error, attackable_count_from,
                    can_use_skill, can_target_weapon, can_use_weapon, commit_move, preview_move, undo_move,
                    damage_for, find_ship, hit_percent, in_range, mission_result, reachable_tiles,
                    resolve_attack, resolve_base_attack, reset_turn, support_preview, terrain_armor, terrain_evasion, threat_tile_mask, unit_at, uses_energy)
@@ -58,6 +58,11 @@ STATE_END_CONFIRM = 16
 STATE_INSPECT = 17
 STATE_INSPECT_RANGE = 18
 STATE_SUPPORT = 19
+STATE_INTRO = 20
+INTRO_SCENE_TICKS = 50
+INTRO_TICKS = INTRO_SCENE_TICKS * 2
+ENDING_TICKS = 84
+cinematic_frame = ENDING_TICKS
 ENEMY_ROLE_LABELS = {SCOUT: "SCOUT", ARTILLERY: "ART", BOSS: "BOSS"}
 
 REACTIONS = ("COUNTER", "GUARD", "EVADE")
@@ -797,7 +802,7 @@ def attack_name(attacker):
     return attack_weapon["name"] if attack_weapon is not None else ("INCOMING" if exchange_leg == 1 else "ATTACK")
 
 
-def draw_cut_in(attacker):
+def draw_cut_in(attacker, name=None):
     display = thumby.display
     if attacker["kind"] == "SHIP":
         frame = SHIP_CUTIN
@@ -809,13 +814,89 @@ def draw_cut_in(attacker):
         table = getattr(assets, attacker["kind"] + "_FINISHER_CUTINS", None)
         if table is not None:
             frame = table.get(attacker["id"], frame)
-    name = attack_name(attacker)
+    if name is None:
+        name = attack_name(attacker)
     # 전체 화면 컷인은 Thumby VLSB 비트맵 형식으로 미리 변환한다.
     display.blit(frame, 0, 0, 72, 40, -1, 0, 0)
     display.drawFilledRectangle(0, 32, 72, 8, 0)
     display.drawLine(0, 32, 71, 32, 1)
     draw_text(name, 3, BATTLE_FOOTER_Y)
     draw_text("B", 67, BATTLE_FOOTER_Y)
+
+
+# 연출 전용 기체는 전투 HP, 탄약, 경험치나 난수를 갖지 않는다.
+INTRO_DEMOS = (
+    ({"id": "RK", "team": "ally", "kind": "REAL", "size": MECH_SIZES["RK"]},
+     {"effect": "SNIPE", "style": "shot"}),
+    ({"id": "SM", "team": "ally", "kind": "SUPER", "size": MECH_SIZES["SM"]},
+     {"effect": "SLASH", "style": "blade"}),
+)
+INTRO_ENEMY = {"id": "E1", "team": "enemy", "kind": "ENEMY", "size": MEDIUM}
+
+
+def draw_intro(tick):
+    attacker, weapon = INTRO_DEMOS[tick // INTRO_SCENE_TICKS]
+    t = tick % INTRO_SCENE_TICKS
+    effect = weapon["effect"]
+    if 10 <= t < 22:
+        draw_cut_in(attacker, effect)
+        return
+    raw = thumby.display
+    display = BattleDisplay(attacker)
+    raw.fill(1)
+    raw.drawLine(0, 31, 71, 31, 0)
+    if t < 10:
+        x, pose = max(0, t - 4), "idle"
+    elif t < 40:
+        x = min(30, 5 + (t - 22) * 3) if effect == "SLASH" else 5
+        pose = "strike" if effect == "SLASH" else "fire"
+    else:
+        x, pose = 5, "idle"
+    draw_combat_mech(display, attacker, x, 10, pose=pose, weapon=weapon)
+    if t < 43:
+        draw_combat_mech(display, INTRO_ENEMY, 51, 10, facing=-1)
+    if 22 <= t < 40:
+        draw_finisher_fx(display, effect, (t - 22) * action_ticks(effect) // 18, x)
+    elif t >= 40:
+        draw_impact(display, 58, 19, t - 40, True)
+    draw_text(attacker["kind"] + " " + attacker["id"], 1, 0, 0)
+    draw_text(effect, 1, BATTLE_FOOTER_Y, 0)
+    draw_text("B:SKIP", 36, BATTLE_FOOTER_Y, 0)
+
+
+def draw_ending(tick):
+    display = thumby.display
+    display.fill(1)
+    if tick < 24:
+        display.drawLine(0, 31, 71, 31, 0)
+        if tick < 12:
+            for unit in units:
+                if unit["id"] == "BX":
+                    draw_combat_mech(display, unit, 28, 9, facing=-1)
+                    break
+        if 8 <= tick < 20:
+            draw_impact(display, 36, 19, tick - 8, True)
+        draw_text("BOSS DOWN" if tick < 20 else "MISSION END",
+                  9 if tick < 20 else 3, 0, 0)
+    else:
+        survivors = alive_units(units, "ally")
+        # 한 화면에 세 기체씩, 생존한 아군만 보여 준다.
+        page = min((tick - 24) // 15, max(0, (len(survivors) - 1) // 3))
+        group = survivors[page*3:page*3+3]
+        for i, ally in enumerate(group):
+            x = (72 - 24*len(group))//2 + 4 + 24*i
+            draw_text(ally["id"], x+2, 0, 0)
+            draw_combat_mech(display, ally, x, 9, facing=-1)
+        display.drawLine(0, 31, 71, 31, 0)
+    draw_text("A/B:SKIP", 12, 32, 0)
+
+
+def advance_cinematic(limit):
+    global cinematic_frame
+    # 버튼을 두 개 모두 읽어, 같은 입력이 다음 화면에 전달되지 않게 한다.
+    a, b = thumby.buttonA.justPressed(), thumby.buttonB.justPressed()
+    cinematic_frame = limit if a or b else min(limit, cinematic_frame + 1)
+    return cinematic_frame == limit
 
 
 def start_attack(weapon):
@@ -917,9 +998,11 @@ def queue_attack(attacker, target, weapon):
 
 
 def show_mission_result():
-    global state
+    global state, cinematic_frame
     result = mission_result(units, base_hp)
     if result == "victory":
+        if state != STATE_VICTORY and mission_index + 1 == STAGE_COUNT:
+            cinematic_frame = 0
         state = STATE_VICTORY
     elif result == "defeat":
         state = STATE_DEFEAT
@@ -1516,6 +1599,8 @@ def start_mission(index):
     global selected_weapon, attack_weapon, weapon_index, attack_damage
     global attack_timer, attack_phase, message, base_hp, state
     global enemy_index, exchange_leg, reaction_choice, counter_options, counter_weapon
+    global cinematic_frame
+    cinematic_frame = ENDING_TICKS
     mission_index = index
     turn_number = 1
     turn_menu_index = 0
@@ -1588,7 +1673,10 @@ def draw_intermission():
 def update():
     global state, intermission_index, intermission_stat, route_index
     global attack_phase, attack_timer, attack_damage
-    if state == STATE_TITLE:
+    if state == STATE_INTRO:
+        if advance_cinematic(INTRO_TICKS):
+            state = STATE_TITLE
+    elif state == STATE_TITLE:
         if thumby.buttonL.justPressed():
             route_index = 0
         elif thumby.buttonR.justPressed():
@@ -1640,6 +1728,9 @@ def update():
                 attack_timer = 0
         else:
             update_attack()
+    elif (state == STATE_VICTORY and mission_index + 1 == STAGE_COUNT
+          and cinematic_frame < ENDING_TICKS):
+        advance_cinematic(ENDING_TICKS)
     elif state == STATE_VICTORY and thumby.buttonA.justPressed():
         if mission_index + 1 < STAGE_COUNT:
             intermission_index = 0
@@ -1658,7 +1749,9 @@ def update():
 
 
 def render():
-    if state == STATE_TITLE:
+    if state == STATE_INTRO:
+        draw_intro(cinematic_frame)
+    elif state == STATE_TITLE:
         draw_title()
     elif state == STATE_NEW_CONFIRM:
         thumby.display.fill(0)
@@ -1671,6 +1764,9 @@ def render():
         draw_attack()
     elif state in (STATE_REACTION, STATE_COUNTER_WEAPON):
         draw_reaction()
+    elif (state == STATE_VICTORY and mission_index + 1 == STAGE_COUNT
+          and cinematic_frame < ENDING_TICKS):
+        draw_ending(cinematic_frame)
     elif state == STATE_VICTORY:
         thumby.display.fill(0)
         if mission_index + 1 == STAGE_COUNT:
@@ -1694,7 +1790,9 @@ def render():
 
 
 def main():
+    global state, cinematic_frame
     load_checkpoint()
+    state, cinematic_frame = STATE_INTRO, 0
     gc.collect()
     # 입력으로 게임 상태를 갱신하고 현재 상태를 화면에 그린다.
     while True:

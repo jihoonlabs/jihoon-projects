@@ -146,6 +146,8 @@ class CampaignTests(unittest.TestCase):
                     self.assertEqual(first["hp"],500+(50 if index else 0)+20*(fought*3//4))
                     self.clear()
                     if index == STAGE_COUNT - 1:
+                        self.assertIn("BOSS DOWN", self.rendered_text())
+                        self.press("B")
                         self.assertIn("ROUTE CLEAR", self.rendered_text())
                         self.assertIn(route + " 8/8", self.rendered_text())
                         self.press("A")

@@ -204,6 +204,9 @@ class CampaignFlowTests(unittest.TestCase):
                 self.assertGreater(find_ship(game.units)["hp"], 0)
                 self.press("A")
                 if stage + 1 == STAGE_COUNT:
+                    self.assertEqual(game.state, game.STATE_VICTORY)
+                    self.assertEqual(game.cinematic_frame, game.ENDING_TICKS)
+                    self.press("A")
                     break
                 self.assertEqual(game.state, game.STATE_INTERMISSION)
                 # 개조 다섯 종류를 실제 L/R/A/D 버튼으로 순환하여 투자한다.

@@ -22,6 +22,7 @@ class EntryPointTests(unittest.TestCase):
                     with self.assertRaises(FirstFrame):
                         runpy.run_path(str(path), run_name=name)
                 self.assertEqual(sys.path[0], "/Games/ThumbySRPG")
+                self.assertIn("REAL RK", [t for t, _, _ in fake_display.text])
 
     def test_ordinary_import_does_not_run_loop_or_change_path(self):
         path = Path(__file__).with_name("ThumbySRPG.py")
