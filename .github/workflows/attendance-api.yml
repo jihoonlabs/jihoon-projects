@@ -3,11 +3,13 @@ name: Attendance API
 on:
   push:
     branches:
-      - feature/attendance-api-v1
-      - epic/attendance-v1
+      - main
+    paths:
+      - 'laravel/**'
+      - '.github/workflows/attendance-api.yml'
   pull_request:
     branches:
-      - epic/attendance-v1
+      - main
     paths:
       - 'laravel/**'
       - '.github/workflows/attendance-api.yml'
@@ -28,7 +30,7 @@ jobs:
         working-directory: laravel
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up PHP and Composer
         uses: shivammathur/setup-php@v2
