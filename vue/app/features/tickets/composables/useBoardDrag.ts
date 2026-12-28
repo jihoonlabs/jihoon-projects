@@ -105,9 +105,26 @@ export function useBoardDrag(deps: BoardDragDeps) {
     );
   }
 
+  /**
+   * 掴んでいるカードからフォーカスが出たら、掴みを取り消す。
+   * キーが押されるまで待つと、Tab などで離れた後の操作で古い掴みが残ってしまうため。
+   */
+  function onCardFocusOut(ticket: Ticket, event: FocusEvent): void {
+    if (picked.value?.ticketId !== ticket.id) return;
+
+    // カード内の要素同士の移動は掴みを保つ。カードの外に出たときだけ取り消す。
+    const next = event.relatedTarget;
+    const card = event.currentTarget;
+    if (next instanceof Node && card instanceof Node && card.contains(next))
+      return;
+
+    picked.value = null;
+  }
+
   return {
     picked,
     onPointerDrop,
     onCardKeydown,
+    onCardFocusOut,
   };
 }

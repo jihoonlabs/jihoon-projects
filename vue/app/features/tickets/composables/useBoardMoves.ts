@@ -72,6 +72,7 @@ export function useBoardMoves(deps: BoardMovesDeps) {
     dragEnabled,
     pickedId: computed(() => drag.picked.value?.ticketId ?? null),
     onCardKeydown: drag.onCardKeydown,
+    onCardFocusOut: drag.onCardFocusOut,
     onPointerDrop: drag.onPointerDrop,
   };
 }

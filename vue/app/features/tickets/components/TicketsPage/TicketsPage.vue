@@ -61,17 +61,18 @@ const access = useBoardWriteAccess({
   membersError: members.error,
   currentMembership: members.currentMembership,
 });
-const { dragEnabled, pickedId, onCardKeydown, onPointerDrop } = useBoardMoves({
-  store,
-  selectedProjectId,
-  selectedProject,
-  canWrite: access.canWrite,
-  loading,
-  searchQuery,
-  assigneeFilter,
-  setBoardVersion,
-  refreshBoardVersions,
-});
+const { dragEnabled, pickedId, onCardKeydown, onCardFocusOut, onPointerDrop } =
+  useBoardMoves({
+    store,
+    selectedProjectId,
+    selectedProject,
+    canWrite: access.canWrite,
+    loading,
+    searchQuery,
+    assigneeFilter,
+    setBoardVersion,
+    refreshBoardVersions,
+  });
 const projectColors = computed(() =>
   Object.fromEntries(
     projects.value.map((project) => [project.id, project.color]),
@@ -154,6 +155,7 @@ async function selectProject(projectId: string) {
         :picked-id="pickedId"
         @open="openedTicket = $event"
         @keydown="onCardKeydown"
+        @focusout="onCardFocusOut"
         @drop="onPointerDrop"
       />
     </div>

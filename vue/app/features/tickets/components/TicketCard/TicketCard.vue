@@ -10,7 +10,11 @@ const props = defineProps<{
   picked?: boolean;
 }>();
 
-defineEmits<{ open: []; keydown: [event: KeyboardEvent] }>();
+defineEmits<{
+  open: [];
+  keydown: [event: KeyboardEvent];
+  focusout: [event: FocusEvent];
+}>();
 
 // 色は #RRGGBB だけを使い、それ以外は中立の見た目にする
 const borderColor = computed(() => getProjectBorderColor(props.projectColor));
@@ -23,6 +27,7 @@ const borderColor = computed(() => getProjectBorderColor(props.projectColor));
     :class="[$style.card, picked && $style.picked]"
     :style="borderColor ? { '--project-color': borderColor } : undefined"
     @keydown="$emit('keydown', $event)"
+    @focusout="$emit('focusout', $event)"
   >
     <p v-if="ticket.issueKey" :class="$style.key">{{ ticket.issueKey }}</p>
     <p :class="$style.title">

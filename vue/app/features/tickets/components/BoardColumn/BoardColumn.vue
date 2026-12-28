@@ -17,6 +17,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   open: [ticket: Ticket];
   keydown: [ticket: Ticket, event: KeyboardEvent];
+  focusout: [ticket: Ticket, event: FocusEvent];
   drop: [ticketId: string, status: TicketStatus, index: number];
 }>();
 
@@ -57,6 +58,7 @@ useDraggable(list, {
         :picked="ticket.id === pickedId"
         @open="$emit('open', ticket)"
         @keydown="$emit('keydown', ticket, $event)"
+        @focusout="$emit('focusout', ticket, $event)"
       />
     </div>
   </section>

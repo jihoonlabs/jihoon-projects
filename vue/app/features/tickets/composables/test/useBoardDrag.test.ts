@@ -109,6 +109,32 @@ describe('ボードのドラッグ（キーボード）', () => {
     expect(onMove).not.toHaveBeenCalled();
   });
 
+  it('掴んだままフォーカスがカードから出たら、戻ってからの Space で前の移動を保存しないこと', () => {
+    const { drag, onMove } = setup();
+    const card = {};
+    const key = (k: string) =>
+      ({
+        key: k,
+        target: card,
+        currentTarget: card,
+        preventDefault: vi.fn(),
+      }) as unknown as KeyboardEvent;
+    const focusOut = {
+      target: card,
+      currentTarget: card,
+    } as unknown as FocusEvent;
+
+    drag.onCardKeydown(board[0]!, key(' '));
+    drag.onCardKeydown(board[0]!, key('ArrowRight'));
+    drag.onCardFocusOut(board[0]!, focusOut);
+    expect(drag.picked.value).toBeNull();
+
+    drag.onCardKeydown(board[0]!, key(' '));
+    drag.onCardKeydown(board[0]!, key(' '));
+
+    expect(onMove).not.toHaveBeenCalled();
+  });
+
   it('元の位置に置いたときは移動を通知しないこと', () => {
     const { drag, onMove } = setup();
 
