@@ -32,6 +32,66 @@ class ForecastTests(unittest.TestCase):
         with patch.object(game,"roll_attack",return_value=0):
             self.assertEqual(game.resolve_current_strike(),damage)
 
+    def test_certain_kill_has_no_counter_in_preview_or_button_flow(self):
+        self.a["accuracy"] = 15
+        self.b.update(hp=1, evasion=0)
+        chance, damage, choice, reply = game.battle_forecast(self.a, self.b, self.w)
+        self.assertEqual((chance, choice, reply), (100, 0, None))
+        game.draw_target_forecast(self.a, self.b, self.w, 16)
+        self.assertIn("D"+str(damage)+" C-", [t for t, _, _ in fake_display.text])
+        game.selected_unit, game.selected_weapon = self.a, self.w
+        game.cursor_x, game.cursor_y = self.b["x"], self.b["y"]
+        game.state = game.STATE_TARGET
+        fake_thumby.buttonA.edge = True
+        try:
+            game.update()
+        finally:
+            fake_thumby.buttonA.edge = False
+        self.assertEqual(game.state, game.STATE_ATTACK)
+        self.assertIsNone(game.counter_weapon)
+        before = self.a["hp"]
+        with patch.object(game, "roll_attack", return_value=99):
+            fake_thumby.buttonB.edge = True
+            try:
+                game.update()
+                self.assertEqual(self.b["hp"], 0)
+                game.update()
+            finally:
+                fake_thumby.buttonB.edge = False
+        self.assertEqual(game.state, game.STATE_MAP)
+        self.assertEqual(self.a["hp"], before)
+
+    def test_perfect_accuracy_preserves_guard_and_nonlethal_counter(self):
+        self.a["accuracy"] = 15
+        self.b["evasion"] = 0
+        projected = damage_for(self.a, self.b, self.w["power"], game.terrain)
+        self.b["hp"] = projected
+        self.assertEqual(game.battle_forecast(self.a, self.b, self.w),
+                         (100, max(1, projected//2), 1, None))
+        self.b["hp"] = projected + 1
+        chance, damage, choice, reply = game.battle_forecast(self.a, self.b, self.w)
+        self.assertEqual((chance, damage, choice), (100, projected, 0))
+        self.assertIsNotNone(reply)
+
+    def test_probable_kill_can_still_be_countered_after_a_miss(self):
+        self.a["accuracy"] = 14
+        self.b.update(hp=1, evasion=0)
+        chance, damage, choice, reply = game.battle_forecast(self.a, self.b, self.w)
+        self.assertEqual((chance, choice), (99, 0))
+        self.assertGreater(damage, self.b["hp"])
+        self.assertIsNotNone(reply)
+        game.begin_player_exchange(self.a, self.b, self.w)
+        with patch.object(game, "roll_attack", return_value=99):
+            fake_thumby.buttonB.edge = True
+            try:
+                game.update()
+                self.assertEqual(self.b["hp"], 1)
+                game.update()
+            finally:
+                fake_thumby.buttonB.edge = False
+        self.assertEqual(game.exchange_leg, 3)
+        self.assertIs(game.selected_unit, self.b)
+
     def test_guard_is_included_in_forecast(self):
         power=damage_for(self.a,self.b,self.w["power"])
         self.b["hp"]=power

@@ -865,6 +865,9 @@ def choose_enemy_response(attacker,target,weapon):
     chance = hit_percent(attacker,target,weapon,terrain)
     if projected >= target["hp"] and target["hp"] > projected//2:
         return 1,None
+    # 방어해도 살아남지 못하는 필중 공격은 반격할 수 없다.
+    if chance == 100 and projected >= target["hp"]:
+        return 0,None
     if chance < 55:
         return 2,None
     legal = legal_counters(target,attacker)
