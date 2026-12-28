@@ -150,4 +150,42 @@ class ForecastTests(unittest.TestCase):
         game.reaction_choice=1
         game.draw_reaction()
         projected=max(1,damage_for(self.b,self.a,self.b["attack"])//2)
-        self.assertIn("A:OK D"+str(projected),[t for t,_,_ in fake_display.text])
+        self.assertIn("A H"+str(self.a["hp"])+" D"+str(projected),[t for t,_,_ in fake_display.text])
+
+    def test_reaction_shows_current_hp_and_guard_can_prevent_defeat(self):
+        incoming = damage_for(self.b, self.a, self.b["attack"], game.terrain)
+        self.a["hp"] = incoming // 2 + 1
+        before = copy.deepcopy(game.units)
+        game.open_kite_reaction(self.b, self.a)
+        game.draw_reaction()
+        self.assertIn("A H"+str(self.a["hp"])+" D"+str(incoming),
+                      [t for t,_,_ in fake_display.text])
+        fake_thumby.buttonD.edge = True
+        try:
+            game.update()
+        finally:
+            fake_thumby.buttonD.edge = False
+        self.assertEqual(game.reaction_choice, 1)
+        game.draw_reaction()
+        self.assertIn("A H"+str(self.a["hp"])+" D"+str(incoming//2),
+                      [t for t,_,_ in fake_display.text])
+        self.assertEqual(game.units, before)
+        fake_thumby.buttonA.edge = True
+        try:
+            game.update()
+        finally:
+            fake_thumby.buttonA.edge = False
+        with patch.object(game, "roll_attack", return_value=0):
+            self.assertEqual(game.resolve_current_strike(), incoming//2)
+        self.assertEqual(self.a["hp"], 1)
+
+    def test_reaction_footer_fits_four_digit_hp(self):
+        ship = next(u for u in game.units if u["kind"] == "SHIP")
+        ship.update(hp=1680, max_hp=1680)
+        self.b.update(x=1, y=0, attack=270)
+        game.open_kite_reaction(self.b, ship)
+        game.draw_reaction()
+        footer = [(text,x) for text,x,y in fake_display.text if y == 32]
+        expected = "A H1680 D"+str(damage_for(self.b, ship, 270, game.terrain))
+        self.assertIn((expected, 0), footer)
+        self.assertLessEqual(6*len(expected),72)

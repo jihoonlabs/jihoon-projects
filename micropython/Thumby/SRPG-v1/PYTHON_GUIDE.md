@@ -87,6 +87,18 @@ if chance == 100 and projected >= target["hp"]:
 
 `test_combat_forecast.py`에서 명중률 100% 확정 격추, 99% 빗나감 뒤 반격, 방어로 생존하는 세 경우를 시험합니다.
 
+### 반격 선택 화면에서 HP와 피해 비교
+
+```python
+projected = damage_for(selected_unit, attack_target,
+                       incoming_weapon["power"], terrain)
+if reaction_choice == 1:
+    projected = max(1, projected // 2)
+draw_text("A H" + str(attack_target["hp"]) + " D" + str(projected), 0, 32)
+```
+
+적 턴에는 `selected_unit`이 공격하는 적, `attack_target`이 방어하는 아군입니다. 예를 들어 HP 86에 피해 170이면 반격을 선택해도 격추될 수 있지만, 방어하면 피해가 85가 되어 HP 1로 생존합니다. `str()`은 숫자를 표시용 문자열로 바꾸고 `+`로 이어 붙입니다. 72픽셀 화면에서 네 자리 HP도 들어가도록 한 줄을 x=0부터 그립니다. 이 미리보기는 HP를 변경하지 않으며 실제 공격이 확정될 때만 피해가 적용됩니다.
+
 ## 6. 경험치와 개조
 
 `award_experience()`는 경험치를 제한하고 레벨 전후의 차이로 능력치를 올립니다. 예를 들어 XP 3인 기체가 공격 경험치 1점을 얻으면 LV1에서 LV2가 되어 최대 HP와 현재 HP가 20 증가하고 명중률이 1%p 오릅니다.

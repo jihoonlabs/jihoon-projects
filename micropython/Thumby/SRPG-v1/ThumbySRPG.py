@@ -1058,7 +1058,8 @@ def draw_reaction():
     projected = damage_for(selected_unit,attack_target,incoming_weapon["power"],terrain)
     if reaction_choice == 1:
         projected = max(1,projected//2)
-    draw_text("A:OK D"+str(projected),1,32)
+    # 현재 HP와 예상 피해를 같이 보여 생존 가능한 대응을 고르게 한다.
+    draw_text("A H"+str(attack_target["hp"])+" D"+str(projected),0,32)
 
 
 def begin_incoming(weapon=None):
