@@ -1,5 +1,6 @@
 import copy
 import unittest
+from unittest.mock import patch
 
 from campaign import CHECKPOINT_KEY, checkpoint_data, valid_checkpoint
 from test_ui import fake_display, fake_thumby, game
@@ -151,6 +152,59 @@ class CheckpointTests(unittest.TestCase):
         game.draw_map()
         self.assertNotIn("SAVE ERR",[t for t,_,_ in fake_display.text])
         self.assertEqual(self.backend.persistent[CHECKPOINT_KEY][:3],[2,0,1])
+
+    def test_memory_error_on_deployment_keeps_previous_checkpoint_and_warning(self):
+        self.press("A")
+        previous = copy.deepcopy(self.backend.persistent)
+        with patch.object(self.backend, "save", side_effect=MemoryError):
+            game.state = game.STATE_VICTORY
+            self.press("A")
+            self.press("B")
+        self.assertEqual((game.state, game.mission_index), (game.STATE_MAP, 1))
+        self.assertTrue(game.save_failed)
+        self.assertEqual(self.backend.persistent, previous)
+        self.assertEqual(game.checkpoint, previous[CHECKPOINT_KEY])
+        game.store_checkpoint(1)
+        self.assertFalse(game.save_failed)
+        self.assertEqual(game.checkpoint[:3], [2, 0, 1])
+
+    def test_memory_error_in_checkpoint_creation_load_and_clear_is_reported(self):
+        self.press("A")
+        previous = copy.deepcopy(self.backend.persistent)
+        with patch.object(game, "checkpoint_data", side_effect=MemoryError):
+            game.store_checkpoint(1)
+        self.assertTrue(game.save_failed)
+        self.assertEqual(self.backend.persistent, previous)
+        with patch.object(self.backend, "save", side_effect=MemoryError):
+            game.clear_checkpoint()
+        self.assertTrue(game.save_failed)
+        self.assertEqual(game.checkpoint, previous[CHECKPOINT_KEY])
+        with patch.object(self.backend, "setName", side_effect=MemoryError):
+            game.load_checkpoint()
+        self.assertTrue(game.save_failed)
+        self.assertIsNone(game.checkpoint)
+
+    def test_stage_transition_releases_old_runtime_refs_before_new_roster(self):
+        self.press("A")
+        old_ally = game.units[0]
+        game.selected_unit = game.inspect_unit = old_ally
+        game.move_range_cache = {(0,0): 0}
+        game.POSE_FRAMES[("test",)] = bytearray(48)
+        original = game.stage_units
+        def fresh_roster(*args, **kwargs):
+            self.assertEqual(game.units, [])
+            self.assertEqual(game.terrain, game.stage_terrain(1, game.ROUTES[0]))
+            self.assertIsNone(game.selected_unit)
+            self.assertIsNone(game.inspect_unit)
+            self.assertIsNone(game.move_range_cache)
+            self.assertEqual(game.POSE_FRAMES, {})
+            collect.assert_called_once()
+            return original(*args, **kwargs)
+        with patch.object(game.gc, "collect", wraps=game.gc.collect) as collect:
+            with patch.object(game, "stage_units", side_effect=fresh_roster):
+                game.start_mission(1)
+        self.assertEqual(game.state, game.STATE_MAP)
+        self.assertIsNot(game.units[0], old_ally)
 
     def test_kite_upgrade_level_and_retry_keep_only_deployment_state(self):
         from rules import award_experience, ai_level

@@ -1531,6 +1531,7 @@ def load_checkpoint():
     global save_backend, checkpoint, save_failed
     checkpoint, save_backend, save_failed = None, None, False
     try:
+        gc.collect()
         backend = thumby.saveData
         backend.setName("ThumbySRPG")
         save_backend = backend
@@ -1539,7 +1540,7 @@ def load_checkpoint():
             checkpoint = data
         elif data is not None:
             save_failed = True
-    except (AttributeError, OSError, TypeError, ValueError):
+    except (AttributeError, OSError, TypeError, ValueError, MemoryError):
         save_failed = True
 
 
@@ -1547,12 +1548,14 @@ def store_checkpoint(index):
     global checkpoint, save_failed
     if save_backend is None:
         return
-    data = checkpoint_data(route_index, index, [opt[3] for opt in UPGRADE_OPTIONS],experience)
     try:
+        data = checkpoint_data(route_index, index, [opt[3] for opt in UPGRADE_OPTIONS],experience)
         save_backend.setItem(CHECKPOINT_KEY, data)
+        # JSON 저장 전에 임시 객체를 회수해 연속된 메모리 공간을 확보한다.
+        gc.collect()
         save_backend.save(True)
         checkpoint, save_failed = data, False
-    except (OSError, TypeError, ValueError):
+    except (OSError, TypeError, ValueError, MemoryError):
         save_failed = True
 
 
@@ -1562,9 +1565,10 @@ def clear_checkpoint():
         return
     try:
         save_backend.delItem(CHECKPOINT_KEY)
+        gc.collect()
         save_backend.save(True)
         checkpoint, save_failed = None, False
-    except (OSError, TypeError, ValueError):
+    except (OSError, TypeError, ValueError, MemoryError):
         save_failed = True
 
 
@@ -1605,6 +1609,14 @@ def start_mission(index):
     turn_number = 1
     turn_menu_index = 0
     route = ROUTES[route_index]
+    # 이전 스테이지의 기체·전투 그림·탐색 캐시를 새 편성 할당 전에 회수한다.
+    units, terrain = [], ()
+    selected_unit = attack_target = selected_weapon = attack_weapon = None
+    inspect_unit = inspect_mask = inspect_now_mask = inspect_move_mask = None
+    move_range_cache = counter_weapon = None
+    counter_options = ()
+    POSE_FRAMES.clear()
+    gc.collect()
     terrain = stage_terrain(index, route)
     units = stage_units(index, hp_levels, route, en_levels, armor_levels,
                         accuracy_levels, evasion_levels,experience)
@@ -1614,15 +1626,11 @@ def start_mission(index):
     base_hp = find_ship(units)["hp"]
     cursor_x, cursor_y = units[0]["x"], units[0]["y"]
     camera_x = camera_y = menu_index = weapon_index = 0
-    selected_unit = attack_target = selected_weapon = attack_weapon = None
-    inspect_unit = inspect_mask = inspect_now_mask = inspect_move_mask = None
-    move_range_cache = None
     inspect_after_move = False
     attack_phase = attack_timer = attack_damage = 0
     attack_is_special = False
-    enemy_index = counter_weapon = None
+    enemy_index = None
     exchange_leg = reaction_choice = 0
-    counter_options = ()
     message = "SELECT UNIT"
     state = STATE_MAP
 
@@ -1645,6 +1653,8 @@ def handle_intermission_input():
         # 다음 출격이 확정되면 아군 경험치를 저장용 기록에 반영한다.
         for unit in allies:
             experience[unit["id"]] = unit["xp"]
+        unit = None
+        del allies
         start_mission(mission_index + 1)
         store_checkpoint(mission_index)
 

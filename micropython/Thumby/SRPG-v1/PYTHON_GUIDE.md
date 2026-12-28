@@ -177,3 +177,20 @@ def advance_cinematic(limit):
 20FPS에서는 화면을 한 번 갱신할 때 프레임 값이 1씩 증가합니다. 예를 들어 100프레임이면 약 5초입니다. `divmod` 대신 //와 %를 이용해 장면 번호와 장면 안의 프레임을 분리합니다. `tick // 50`은 0~49에서 0, 50~99에서 1이며 `tick % 50`은 각 장면마다 0~49로 반복됩니다. 기존 컷인과 기체·필살기 그리기 함수에 이 숫자를 전달하므로 영상을 별도 파일로 저장할 필요가 없습니다.
 
 A/B를 누르면 프레임 값을 마지막으로 옮겨 연출만 건너뜁니다. 오프닝의 타이틀 진입, 엔딩의 클리어 표시, 실제 재시작은 각각 별도 상태/입력으로 처리합니다. 연출 전용 기체에는 HP·탄약·경험치가 없고, 피해 계산이나 난수 호출 또한 하지 않으므로 실제 전투 결과를 바꾸지 않습니다. 다른 방식으로 시간을 밀리초 단위로 잴 수도 있지만, 기존 20FPS 전투 연출에 맞춘 프레임 방식이 단순합니다.
+
+## 11. 새 스테이지 출격과 메모리 회수
+
+```python
+units, terrain = [], ()
+selected_unit = attack_target = selected_weapon = attack_weapon = None
+inspect_unit = inspect_mask = inspect_now_mask = inspect_move_mask = None
+move_range_cache = counter_weapon = None
+counter_options = ()
+POSE_FRAMES.clear()
+gc.collect()
+terrain = stage_terrain(index, route)
+```
+
+새 맵의 기체를 만들기 전에 이전 리스트·딕셔너리의 참조를 끊으면 더 이상 사용하지 않는 객체를 GC(garbage collection)가 회수할 수 있습니다. `None` 대입만으로 즉시 메모리가 늘어난다고 가정하지 않고, 스테이지 경계에서 `gc.collect()`를 호출합니다. 그림 캐시도 이전 스테이지에서 불필요한 항목을 정리합니다. 전투 프레임마다 회수하면 연출이 끊길 수 있으므로 출격과 저장 직전처럼 화면 전환 경계에서 실행합니다.
+
+저장 데이터 생성과 파일 저장에서 `MemoryError`가 발생하면 기존 오류 표시가 나오도록 보호합니다. 실제 저장 성공 전에는 새 체크포인트를 완료된 것으로 처리하지 않습니다. 수치·개조·XP·전투 공식은 바뀌지 않습니다.
