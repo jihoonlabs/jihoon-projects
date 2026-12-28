@@ -98,6 +98,36 @@ export function useProjectSelection() {
     }
   }
 
+  /**
+   * 表示は変えず、各プロジェクトのボード版番号だけ最新にする（チケットの書き込み後に使う）。
+   * 取得中に一覧の読み込みが始まったら、その結果を優先して古い応答は捨てる。
+   */
+  async function refreshBoardVersions(): Promise<void> {
+    if (!auth.isAuthenticated) {
+      return;
+    }
+
+    const started = sequence;
+    try {
+      const items = await api.fetchProjects({});
+
+      if (started === sequence) {
+        projects.value = items;
+      }
+    } catch {
+      // 版番号が古いままでも、移動は 409 になり再読み込みで直る
+    }
+  }
+
+  /** 移動の成功で返った新しいボード版番号を、そのプロジェクトへ反映する */
+  function setBoardVersion(projectId: string, version: number): void {
+    projects.value = projects.value.map((project) =>
+      project.id === projectId
+        ? { ...project, boardVersion: version }
+        : project,
+    );
+  }
+
   onMounted(load);
   onBeforeUnmount(() => {
     controller?.abort();
@@ -110,5 +140,14 @@ export function useProjectSelection() {
     },
   );
 
-  return { projects, selectedProjectId, loading, error, select, retry: load };
+  return {
+    projects,
+    selectedProjectId,
+    loading,
+    error,
+    select,
+    retry: load,
+    refreshBoardVersions,
+    setBoardVersion,
+  };
 }

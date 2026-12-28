@@ -29,6 +29,46 @@ const loadedStore = async () => {
 };
 
 describe('チケットストアの書き込み', () => {
+  it('作成・更新・削除が成功するたびに writeCount を増やすこと', async () => {
+    const store = await loadedStore();
+    const before = store.writeCount;
+    overrideApi(
+      http.post(apiUrl('/api/tickets'), () =>
+        HttpResponse.json(
+          { data: ticketFixture({ id: '3' }) },
+          { status: 201 },
+        ),
+      ),
+      http.patch(apiUrl('/api/tickets/1'), () =>
+        HttpResponse.json({ data: ticketFixture({ id: '1', version: 2 }) }),
+      ),
+      http.delete(
+        apiUrl('/api/tickets/2'),
+        () => new HttpResponse(null, { status: 204 }),
+      ),
+    );
+
+    await store.createTicket({ projectId: '1', title: 'New' });
+    await store.updateTicket('1', { expectedVersion: 1, title: 'x' });
+    await store.deleteTicket('2');
+
+    expect(store.writeCount).toBe(before + 3);
+  });
+
+  it('失敗した書き込みでは writeCount を増やさないこと', async () => {
+    const store = await loadedStore();
+    const before = store.writeCount;
+    overrideApi(
+      http.delete(apiUrl('/api/tickets/1'), () =>
+        HttpResponse.json({ message: 'Error' }, { status: 500 }),
+      ),
+    );
+
+    await store.deleteTicket('1').catch(() => undefined);
+
+    expect(store.writeCount).toBe(before);
+  });
+
   it('作成したチケットを一覧へ加えること', async () => {
     const store = await loadedStore();
     overrideApi(
@@ -123,5 +163,53 @@ describe('チケットストアの書き込み', () => {
     // 送信前の取り消しではなく、届いた要求の応答を捨てたことを確かめる
     expect(received).toBe(1);
     expect(ids(store)).not.toContain('3');
+  });
+});
+
+describe('チケットストアの移動', () => {
+  it('成功したら応答のチケットと新しいボード版番号を反映すること', async () => {
+    const store = await loadedStore();
+    overrideApi(
+      http.patch(apiUrl('/api/tickets/1/move'), () =>
+        HttpResponse.json({
+          data: ticketFixture({
+            id: '1',
+            status: 'DONE',
+            position: 0,
+            version: 2,
+          }),
+          board_version: 9,
+        }),
+      ),
+    );
+
+    const boardVersion = await store.moveTicket('1', {
+      status: 'DONE',
+      position: 0,
+      boardVersion: 8,
+    });
+
+    expect(boardVersion).toBe(9);
+    expect(store.tickets.find((t) => t.id === '1')?.version).toBe(2);
+    expect(store.tickets.find((t) => t.id === '1')?.status).toBe('DONE');
+  });
+
+  it('409 の失敗では一覧を移動前へ戻し、投げ直すこと', async () => {
+    const store = await loadedStore();
+    const before = store.tickets.map((t) => ({ ...t }));
+    overrideApi(
+      http.patch(apiUrl('/api/tickets/1/move'), () =>
+        HttpResponse.json(
+          { message: 'The ticket board has changed.' },
+          { status: 409 },
+        ),
+      ),
+    );
+
+    await expect(
+      store.moveTicket('1', { status: 'DONE', position: 0, boardVersion: 1 }),
+    ).rejects.toThrow();
+
+    expect(store.tickets).toEqual(before);
   });
 });
