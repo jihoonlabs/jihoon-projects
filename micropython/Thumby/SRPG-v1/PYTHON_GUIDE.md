@@ -194,3 +194,21 @@ terrain = stage_terrain(index, route)
 새 맵의 기체를 만들기 전에 이전 리스트·딕셔너리의 참조를 끊으면 더 이상 사용하지 않는 객체를 GC(garbage collection)가 회수할 수 있습니다. `None` 대입만으로 즉시 메모리가 늘어난다고 가정하지 않고, 스테이지 경계에서 `gc.collect()`를 호출합니다. 그림 캐시도 이전 스테이지에서 불필요한 항목을 정리합니다. 전투 프레임마다 회수하면 연출이 끊길 수 있으므로 출격과 저장 직전처럼 화면 전환 경계에서 실행합니다.
 
 저장 데이터 생성과 파일 저장에서 `MemoryError`가 발생하면 기존 오류 표시가 나오도록 보호합니다. 실제 저장 성공 전에는 새 체크포인트를 완료된 것으로 처리하지 않습니다. 수치·개조·XP·전투 공식은 바뀌지 않습니다.
+
+
+## 12. 저장 실패와 RAM 복원
+
+```python
+had_previous = save_backend.hasItem(CHECKPOINT_KEY)
+previous = save_backend.getItem(CHECKPOINT_KEY)
+try:
+    save_backend.setItem(CHECKPOINT_KEY, data)
+    save_backend.save(True)
+except (OSError, MemoryError):
+    if had_previous:
+        save_backend.setItem(CHECKPOINT_KEY, previous)
+    else:
+        save_backend.delItem(CHECKPOINT_KEY)
+```
+
+위 코드는 실제 `write_checkpoint`의 복원 원리를 간추린 것입니다. `setItem`은 RAM의 저장 항목만 바꾸고 `save`가 파일에 반영합니다. 저장 실패 시 이전 항목을 복원하지 않으면 다른 항목을 저장할 때 실패한 데이터까지 파일에 들어갈 수 있습니다. 이전 값의 존재 여부를 따로 기록하면 원래 없던 항목도 정확히 삭제할 수 있습니다. 실제 함수는 삭제 요청도 같은 방식으로 처리하고, 복원 자체가 실패하면 세션의 추가 저장을 중단합니다. 이는 RAM 복구이며 전원 차단이나 저장 장치 오류에 대한 파일 원자성을 보장하지는 않습니다.

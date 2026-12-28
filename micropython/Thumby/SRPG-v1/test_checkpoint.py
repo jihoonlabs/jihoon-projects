@@ -20,6 +20,9 @@ class FakeSave:
     def getItem(self, key):
         return self.pending.get(key)
 
+    def hasItem(self, key):
+        return key in self.pending
+
     def setItem(self, key, value):
         self.pending[key] = copy.deepcopy(value)
 
@@ -167,6 +170,49 @@ class CheckpointTests(unittest.TestCase):
         game.store_checkpoint(1)
         self.assertFalse(game.save_failed)
         self.assertEqual(game.checkpoint[:3], [2, 0, 1])
+
+    def test_failed_checkpoint_does_not_leak_into_later_save(self):
+        self.press("A")
+        previous = copy.deepcopy(self.backend.persistent[CHECKPOINT_KEY])
+        with patch.object(self.backend, "save", side_effect=MemoryError):
+            game.store_checkpoint(1)
+        self.assertTrue(game.save_failed)
+        self.assertEqual(game.checkpoint, previous)
+        self.backend.setItem("other", 1)
+        self.backend.save(True)
+        self.assertEqual(self.backend.persistent[CHECKPOINT_KEY], previous)
+        self.assertEqual(self.backend.persistent["other"], 1)
+        game.load_checkpoint()
+        self.assertEqual(game.checkpoint, previous)
+
+    def test_failed_first_save_and_clear_do_not_leak_into_later_save(self):
+        with patch.object(self.backend, "save", side_effect=OSError):
+            game.store_checkpoint(0)
+        self.backend.save(True)
+        self.assertNotIn(CHECKPOINT_KEY, self.backend.persistent)
+        game.store_checkpoint(0)
+        previous = copy.deepcopy(self.backend.persistent[CHECKPOINT_KEY])
+        with patch.object(self.backend, "save", side_effect=MemoryError):
+            game.clear_checkpoint()
+        self.backend.save(True)
+        self.assertEqual(self.backend.persistent[CHECKPOINT_KEY], previous)
+        self.assertEqual(game.checkpoint, previous)
+
+    def test_failed_rollback_disables_further_game_saves(self):
+        self.press("A")
+        previous = copy.deepcopy(self.backend.persistent)
+        real_set = self.backend.setItem
+        def set_once(key, value):
+            if value == previous[CHECKPOINT_KEY]:
+                raise MemoryError("rollback allocation")
+            real_set(key, value)
+        with patch.object(self.backend, "setItem", side_effect=set_once):
+            with patch.object(self.backend, "save", side_effect=MemoryError):
+                game.store_checkpoint(1)
+        self.assertTrue(game.save_failed)
+        self.assertIsNone(game.save_backend)
+        game.store_checkpoint(2)
+        self.assertEqual(self.backend.persistent, previous)
 
     def test_memory_error_in_checkpoint_creation_load_and_clear_is_reported(self):
         self.press("A")

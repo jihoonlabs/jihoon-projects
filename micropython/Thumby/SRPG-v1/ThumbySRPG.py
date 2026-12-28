@@ -1544,32 +1544,52 @@ def load_checkpoint():
         save_failed = True
 
 
-def store_checkpoint(index):
-    global checkpoint, save_failed
+def write_checkpoint(data):
+    global save_backend, checkpoint, save_failed
     if save_backend is None:
         return
     try:
-        data = checkpoint_data(route_index, index, [opt[3] for opt in UPGRADE_OPTIONS],experience)
-        save_backend.setItem(CHECKPOINT_KEY, data)
-        # JSON 저장 전에 임시 객체를 회수해 연속된 메모리 공간을 확보한다.
+        had_previous = save_backend.hasItem(CHECKPOINT_KEY)
+        previous = save_backend.getItem(CHECKPOINT_KEY)
+    except (AttributeError, OSError, TypeError, ValueError, MemoryError):
+        save_failed = True
+        return
+    try:
+        if data is None:
+            save_backend.delItem(CHECKPOINT_KEY)
+        else:
+            save_backend.setItem(CHECKPOINT_KEY, data)
+        # JSON 저장 전에 임시 객체를 회수한다.
         gc.collect()
         save_backend.save(True)
         checkpoint, save_failed = data, False
     except (OSError, TypeError, ValueError, MemoryError):
         save_failed = True
+        # 저장 실패 데이터가 다음 저장에 섞이지 않도록 RAM의 원래 항목을 복원한다.
+        try:
+            if had_previous:
+                save_backend.setItem(CHECKPOINT_KEY, previous)
+            else:
+                save_backend.delItem(CHECKPOINT_KEY)
+        except (OSError, TypeError, ValueError, MemoryError):
+            # 복원도 실패하면 이 세션에서 추가 저장을 중단한다.
+            save_backend = None
 
 
-def clear_checkpoint():
-    global checkpoint, save_failed
+def store_checkpoint(index):
+    global save_failed
     if save_backend is None:
         return
     try:
-        save_backend.delItem(CHECKPOINT_KEY)
-        gc.collect()
-        save_backend.save(True)
-        checkpoint, save_failed = None, False
+        data = checkpoint_data(route_index, index, [opt[3] for opt in UPGRADE_OPTIONS],experience)
     except (OSError, TypeError, ValueError, MemoryError):
         save_failed = True
+        return
+    write_checkpoint(data)
+
+
+def clear_checkpoint():
+    write_checkpoint(None)
 
 
 def resume_checkpoint():
@@ -1653,6 +1673,7 @@ def handle_intermission_input():
         # 다음 출격이 확정되면 아군 경험치를 저장용 기록에 반영한다.
         for unit in allies:
             experience[unit["id"]] = unit["xp"]
+        # 함수가 끝나기 전 start_mission의 GC가 옛 편성을 회수할 수 있게 한다.
         unit = None
         del allies
         start_mission(mission_index + 1)
