@@ -147,3 +147,19 @@ python -m unittest -v test_full_roster
 `test_ui.py`에는 기기의 버튼과 화면을 흉내 내는 테스트용 객체가 있습니다. 실제 화면 대신 그려야 할 문자/픽셀을 보관하므로, Mac이나 PC에서도 게임 상태를 검사할 수 있습니다. 다만 이 검사는 물리 기기에서의 프레임 속도나 메모리 사용량을 보장하지는 않습니다.
 
 추천 읽기 순서: `move_cursor()` → `update()` → `reachable_tiles()` → `resolve_attack()` → `mech_frame()`. 각 함수의 입력, 변경하는 데이터, 반환값을 순서대로 따라가 보세요.
+
+## 9. 기기 메뉴와 Python의 실행 진입점
+
+```python
+GAME_DIR = "/Games/ThumbySRPG"
+GAME_ENTRY = GAME_DIR + "/ThumbySRPG"
+if __name__ in ("__main__", GAME_ENTRY) and GAME_DIR not in sys.path:
+    sys.path.insert(0, GAME_DIR)
+# 모듈의 나머지 정의가 끝난 뒤
+if __name__ in ("__main__", GAME_ENTRY):
+    main()
+```
+
+`__name__`은 Python이 현재 모듈에 붙여 주는 이름입니다. 편집기에서 직접 실행하면 `__main__`, 썸비 메뉴에서 실행하면 게임 경로를 포함한 이름입니다. `sys.path`는 모듈을 검색할 폴더 목록입니다. 기기 메뉴에서는 게임 파일의 폴더가 기본 목록에 없어 `assets.py`를 못 찾을 수 있으므로 맨 앞에 추가합니다. `insert(0, ...)`는 리스트의 첫 위치에 삽입합니다. 조건문을 사용하는 이유는 일반 Python 테스트에서 `import ThumbySRPG`만 할 경우 무한 게임 루프를 실행하지 않기 위해서입니다. 다르게 설계한다면 별도 시작 파일을 두고 거기서 초기화와 `main()`을 호출하는 방법도 있지만, 여기서는 기존 설치 파일명을 유지합니다.
+
+`test_entrypoint.py`는 두 실행 이름 모두 첫 화면까지 진행하며 일반 import는 루프를 시작하지 않는지 확인합니다.

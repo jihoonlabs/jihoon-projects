@@ -1,5 +1,13 @@
 """Playable first-pass tactical SRPG for the standard monochrome Thumby."""
 
+import sys
+
+# 메뉴는 절대 경로로 게임을 import하므로 같은 폴더의 모듈을 먼저 찾는다.
+GAME_DIR = "/Games/ThumbySRPG"
+GAME_ENTRY = GAME_DIR + "/ThumbySRPG"
+if __name__ in ("__main__", GAME_ENTRY) and GAME_DIR not in sys.path:
+    sys.path.insert(0, GAME_DIR)
+
 import gc
 from random import getrandbits
 import thumby
@@ -1694,5 +1702,5 @@ def main():
         render()
 
 
-if __name__ == "__main__":
+if __name__ in ("__main__", GAME_ENTRY):
     main()
