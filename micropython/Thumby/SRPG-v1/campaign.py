@@ -183,3 +183,54 @@ def valid_checkpoint(data):
     if levels[1].get("RK", 0):
         return False
     return True
+
+
+# 새 저장을 한 번 사용한 뒤에는 옛 진행이 다시 나타나지 않게 한다.
+SAVE_NAMESPACE_READY = "steellink_save_v1"
+
+
+def read_named_checkpoint(backend):
+    """두 저장 이름 중 새 이름을 우선하며 항상 새 이름으로 복귀한다."""
+    backend.setName("SteelLink")
+    data = backend.getItem(CHECKPOINT_KEY)
+    if data is None and not backend.hasItem(SAVE_NAMESPACE_READY):
+        try:
+            backend.setName("ThumbySRPG")
+            data = backend.getItem(CHECKPOINT_KEY)
+        finally:
+            backend.setName("SteelLink")
+    return data
+
+
+def persist_named_checkpoint(backend, data):
+    """1: 저장 성공, 0: 실패·RAM 복원, -1: 복원 실패로 세션 저장 중단."""
+    import gc
+    try:
+        had_previous = backend.hasItem(CHECKPOINT_KEY)
+        previous = backend.getItem(CHECKPOINT_KEY)
+        needs_marker = not backend.hasItem(SAVE_NAMESPACE_READY)
+    except (AttributeError, OSError, TypeError, ValueError, MemoryError):
+        return 0
+    try:
+        if data is None:
+            backend.delItem(CHECKPOINT_KEY)
+        else:
+            backend.setItem(CHECKPOINT_KEY, data)
+        # 엔딩에서 체크포인트를 지워도 옛 저장은 재등장하지 않는다.
+        if needs_marker:
+            backend.setItem(SAVE_NAMESPACE_READY, True)
+        gc.collect()
+        backend.save(True)
+        return 1
+    except (OSError, TypeError, ValueError, MemoryError):
+        # 실패한 체크포인트와 새 표시가 이후 저장에 섞이지 않게 복원한다.
+        try:
+            if had_previous:
+                backend.setItem(CHECKPOINT_KEY, previous)
+            else:
+                backend.delItem(CHECKPOINT_KEY)
+            if needs_marker:
+                backend.delItem(SAVE_NAMESPACE_READY)
+        except (OSError, TypeError, ValueError, MemoryError):
+            return -1
+        return 0

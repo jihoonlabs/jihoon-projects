@@ -25,6 +25,7 @@ from assets import draw_bitmap
 from campaign import (ARMOR_STEP, CHECKPOINT_KEY, EN_STEP, EVADE_STEP, HIT_STEP, HP_CAP,
                       HP_STEP, ROUTES, STAGE_COUNT, stage_terrain, stage_title,
                       stage_units, upgrade_accuracy, upgrade_armor, upgrade_en,
+                      SAVE_NAMESPACE_READY, read_named_checkpoint, persist_named_checkpoint,
                       upgrade_evasion, upgrade_hp, checkpoint_data, valid_checkpoint)
 from rules import (BASE_MAX_HP, BASE_TILE, MAP_HEIGHT,
                    MAP_WIDTH, MEDIUM, MECH_SIZES, CHARGE_MAX, weapon_use_error, AI_XP_STEP, AI_LEVEL_CAP, ai_level, SKILLS, SKILL_BONUS, SUPPORT_EN_COST, activate_skill, apply_support, alive_units, attack_target_error, attackable_count_from,
@@ -1558,20 +1559,21 @@ def handle_target_input():
 
 
 def load_checkpoint():
-    """Optional hardware save support; an unreadable save never prevents play."""
+    """새 저장을 우선하고 첫 사용 때만 이전 이름의 진행을 읽는다."""
     global save_backend, checkpoint, save_failed
     checkpoint, save_backend, save_failed = None, None, False
     try:
         gc.collect()
         backend = thumby.saveData
-        backend.setName("SteelLink")
+        data = read_named_checkpoint(backend)
         save_backend = backend
-        data = backend.getItem(CHECKPOINT_KEY)
         if valid_checkpoint(data):
             checkpoint = data
         elif data is not None:
             save_failed = True
     except (AttributeError, OSError, TypeError, ValueError, MemoryError):
+        # 이름 복귀 실패 등에는 옛 저장에 잘못 쓰지 않도록 세션 저장을 중단한다.
+        save_backend = None
         save_failed = True
 
 
@@ -1579,31 +1581,12 @@ def write_checkpoint(data):
     global save_backend, checkpoint, save_failed
     if save_backend is None:
         return
-    try:
-        had_previous = save_backend.hasItem(CHECKPOINT_KEY)
-        previous = save_backend.getItem(CHECKPOINT_KEY)
-    except (AttributeError, OSError, TypeError, ValueError, MemoryError):
-        save_failed = True
-        return
-    try:
-        if data is None:
-            save_backend.delItem(CHECKPOINT_KEY)
-        else:
-            save_backend.setItem(CHECKPOINT_KEY, data)
-        # JSON 저장 전에 임시 객체를 회수한다.
-        gc.collect()
-        save_backend.save(True)
+    result = persist_named_checkpoint(save_backend, data)
+    if result == 1:
         checkpoint, save_failed = data, False
-    except (OSError, TypeError, ValueError, MemoryError):
+    else:
         save_failed = True
-        # 저장 실패 데이터가 다음 저장에 섞이지 않도록 RAM의 원래 항목을 복원한다.
-        try:
-            if had_previous:
-                save_backend.setItem(CHECKPOINT_KEY, previous)
-            else:
-                save_backend.delItem(CHECKPOINT_KEY)
-        except (OSError, TypeError, ValueError, MemoryError):
-            # 복원도 실패하면 이 세션에서 추가 저장을 중단한다.
+        if result == -1:
             save_backend = None
 
 

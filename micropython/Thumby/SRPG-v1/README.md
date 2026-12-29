@@ -10,7 +10,7 @@
 
 `SteelLink.py`, `assets.py`, `campaign.py`, `enemy_ai.py`, `finisher_fx.py`,
 `rules.py`, `cutins.py` 7개를 Thumby의 `/Games/SteelLink/` 폴더에 함께 복사하고 `SteelLink.py`를 실행합니다.
-기존 `SteelLink` 저장 이름은 유지됩니다. 현재 시험판의 실기 실행은 아직 확인하지 않았습니다. 조작은 [매뉴얼](MANUAL.md)을 참고하세요.
+`SteelLink` 저장이 우선이며, 아직 사용하지 않은 새 저장에 진행이 없으면 이전 `ThumbySRPG` 진행을 불러옵니다. 다음 정상 저장부터 `SteelLink`에 기록하고 옛 파일은 보존합니다. 현재 시험판의 실기 실행은 아직 확인하지 않았습니다. 조작은 [매뉴얼](MANUAL.md)을 참고하세요.
 
 ## 코드 읽는 순서
 
