@@ -26,7 +26,7 @@ class SmallMechTests(unittest.TestCase):
                 self.assertEqual("SB" in ids, route == "SUPER" or stage >= 3)
 
     def test_battle_and_map_sprites_read_at_two_scales(self):
-        self.assertEqual(sum("#" in row for row in CUSTOM_BATTLE["RK"]), 10)
+        self.assertEqual(sum("#" in row for row in CUSTOM_BATTLE["RK"]), 13)
         icon = SMALL_MECH_MAP_ICONS["RK"]
         self.assertEqual(len(icon), 8)
         self.assertTrue(all(len(row) == 8 for row in icon))

@@ -117,6 +117,12 @@ def create_units():
         elif unit_id == "SX":
             hp, move, evasion, armor, en = 750, 2, 0, 120, 45
             weapons[-1]["en_cost"] = 20
+        # 4개 무장과 기존 수치는 유지하고, 기체별 탄종/연출만 구분한다.
+        projectile = ("SHELL" if unit_id in ("RF","SM","SX") else
+                      "MISSILE" if unit_id in ("RL","SG","SB") else None)
+        if projectile:
+            weapons[0 if kind == "REAL" else 2].update(
+                name=projectile, short="SHL" if projectile == "SHELL" else "MSL", effect=projectile)
         for weapon in weapons:
             if "ammo" in weapon:
                 weapon["max_ammo"] = weapon["ammo"]

@@ -100,8 +100,9 @@ class BattlePolishTests(unittest.TestCase):
     def test_enemy_roles_differ_visually_not_in_power_or_range(self):
         game.start_mission(7)
         by_role={u.get("role"):u for u in game.units if u["team"]=="enemy"}
-        self.assertEqual({role: game.combat_weapons(u)[0]["effect"] for role,u in by_role.items()},
-                         {"scout":"RAM",None:None,"artillery":"CANNON","boss":"FLARE"})
+        self.assertEqual({role: game.combat_weapons(u)[0]["effect"] for role,u in by_role.items() if role is not None},
+                         {"scout":"RAM","artillery":"CANNON","boss":"FLARE"})
+        self.assertEqual({game.combat_weapons(u)[0]["effect"] for u in game.units if u["team"]=="enemy" and u.get("role") is None},{None,"SHELL","MISSILE"})
         for u in by_role.values():
             w=game.combat_weapons(u)[0]
             self.assertEqual((w["power"],w["range"]),(u["attack"],u["range"]))

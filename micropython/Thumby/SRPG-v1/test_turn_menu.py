@@ -22,7 +22,7 @@ class TurnMenuTests(unittest.TestCase):
         finally: button.edge=False
 
     def test_runtime_does_not_use_cpython_only_next_default(self):
-        for name in ("ThumbySRPG.py","rules.py","campaign.py","enemy_ai.py"):
+        for name in ("SteelLink.py","rules.py","campaign.py","enemy_ai.py"):
             tree=ast.parse(Path(__file__).with_name(name).read_text())
             for node in ast.walk(tree):
                 if isinstance(node,ast.Call) and isinstance(node.func,ast.Name) and node.func.id=="next":

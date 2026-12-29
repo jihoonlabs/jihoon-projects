@@ -1,6 +1,7 @@
 import unittest
 
-from assets import REAL_FINISHER_CUTINS, REAL_CUTIN
+from assets import REAL_CUTIN
+from cutins import APPROVED_CUTINS
 from campaign import stage_units
 from test_ui import fake_display, game
 
@@ -29,8 +30,9 @@ class KiteCutInTests(unittest.TestCase):
             self.assertEqual(game.attack_phase, 1)
             game.draw_attack()
             frame, x, y, width, height, *_ = frames[0]
-            self.assertIs(frame, REAL_FINISHER_CUTINS["RK"])
+            self.assertIs(frame, APPROVED_CUTINS["RK"])
             self.assertEqual((x, y, width, height, len(frame)), (0, 0, 72, 40, 360))
+            self.assertEqual(frames[0][6],1)  # ally faces left
             self.assertNotEqual(frame, REAL_CUTIN)
             self.assertIn(("SNIPE", 3, 33), fake_display.text)
         finally:

@@ -101,9 +101,11 @@ def draw_finisher_fx(display, effect, tick, attacker_x):
         # 총에서 적까지 세 발을 차례대로 발사한다.
         progress = tick % 4
         p = 21 + progress * 10
-        display.drawLine(p, 18, min(54,p+3), 18, 0)
+        display.drawLine(p, 18, min(54,p+5), 18, 0)
         if progress == 0:
             draw_flash(display,22,18)
+            display.drawLine(20,14,26,22,0)
+            display.drawLine(20,22,26,14,0)
         elif progress >= 2:
             display.setPixel(p-6,18,0)
     elif effect == "PISTOL":
@@ -124,12 +126,18 @@ def draw_finisher_fx(display, effect, tick, attacker_x):
             draw_scope(display,57,18,max(3,7-tick//2))
         elif tick < 13:
             draw_flash(display,22,18)
-            display.drawLine(23,18,54,18,0)
-            display.drawLine(26,17,54,17,0)
-            display.drawLine(26,19,54,19,0)
+            display.drawLine(23,18,71,18,0)
+            display.drawLine(26,17,71,17,0)
+            display.drawLine(26,19,71,19,0)
         else:
             start = min(54,35+(tick-13)*5)
             display.drawLine(start,18,56,18,0)
+    elif effect in ("MISSILE", "SHELL"):
+        # 발칸과 달리 탄체의 두께와 추진 흔적이 눈에 들어오도록 한다.
+        head = min(71, 26 + tick*7)
+        draw_projectile(display, effect, head, 15+tick//3 if effect == "MISSILE" else 18)
+        if tick == 0:
+            draw_flash(display, 22, 18)
     elif effect == "RAM":
         p = min(44, attacker_x + 13)
         for spread in (2, 5, 8):
@@ -143,7 +151,10 @@ def draw_finisher_fx(display, effect, tick, attacker_x):
             if 0 <= phase < 12:
                 progress=phase%4
                 bullet=22+progress*10
-                display.drawLine(bullet-2,y,min(55,bullet+4),y,0)
+                if delay == 0 or delay == 4:
+                    draw_projectile(display,"MISSILE" if delay == 0 else "SHELL",min(60,bullet+4),y)
+                else:
+                    display.drawLine(bullet-2,y,min(55,bullet+4),y,0)
                 if progress == 0:
                     draw_flash(display,22,y)
                 elif progress >= 2:
@@ -155,8 +166,8 @@ def draw_finisher_fx(display, effect, tick, attacker_x):
             draw_scope(display,55,18, 6-tick)
             display.drawRectangle(20,15,3+tick,6,0)
         else:
-            end=min(55,23+(tick-4)*6)
-            display.drawFilledRectangle(20, 15, end-18, 7, 0)
+            end=min(71,23+(tick-4)*10)
+            display.drawFilledRectangle(20, 15, end-19, 7, 0)
             display.drawLine(20, 18, end, 18, 1)
     elif effect == "RUSH":
         p = min(45, attacker_x + 13)
@@ -206,6 +217,11 @@ def draw_infantry_impact(display, effect, tick):
 
 def draw_infantry_miss(display, effect, tick):
     """Missed projectiles travel past the sprite without touching labels."""
+    if effect in ("MISSILE", "SHELL"):
+        # 회피한 기체 아래로 고유한 탄체가 계속 날아간다.
+        if tick < 5:
+            draw_projectile(display,effect,min(71,53+tick*5),25)
+        return True
     if effect == "SALVO":
         lanes=((0,13),(1,18),(2,23))
         length=5
@@ -226,3 +242,95 @@ def draw_infantry_miss(display, effect, tick):
         if tail < 72:
             display.drawLine(tail,y,min(71,head),y,0)
     return True
+
+
+def evade_offset(tick):
+    """회피는 빠르게 16px 후퇴하고 4px 상승한 뒤 원위치로 돌아온다."""
+    step = max(0, min(16, tick * 6, (11 - tick) * 4))
+    return step, -(step * 4 // 16)
+
+
+def draw_evade_trail(display, x, y, step):
+    # 움직이는 기체의 뒤쪽에 두 줄만 남겨 1비트 화면에서도 방향을 읽는다.
+    display.drawLine(x-step-3, y+15, x-2, y+11, 0)
+    display.drawLine(x-step-1, y+18, x-2, y+15, 0)
+
+
+def draw_basic_fx(display, style, tick, attacker_x):
+    """일반 무장도 근접·탄환·빔의 특성이 눈에 들어오게 한다."""
+    if style in ("fist", "blade"):
+        if tick >= 5:
+            p = min(48, attacker_x + 12)
+            if style == "fist":
+                display.drawLine(p-6, 15, p+10, 15, 0)
+                display.drawLine(p-8, 21, p+10, 19, 0)
+                draw_flash(display, min(58,p+10), 18)
+            else:
+                display.drawLine(p-3, 25, p+10, 11, 0)
+                display.drawLine(p, 26, p+11, 12, 0)
+                display.drawLine(p+2, 25, p+12, 13, 0)
+    elif style == "beam":
+        end = min(71, 24 + tick * 10)
+        display.drawFilledRectangle(23, 16, end-22, 5, 0)
+        display.drawLine(23, 18, end, 18, 1)
+        if tick < 3:
+            draw_flash(display, 22, 18)
+    else:
+        if tick % 3 == 0:
+            draw_flash(display, 22, 18)
+        for delay, y in ((0,16),(1,20),(2,24)):
+            phase = tick-delay
+            if 0 <= phase <= 5:
+                end = min(71, 24 + phase*10)
+                display.drawLine(end-4, y, end, y, 0)
+                display.setPixel(end-7, y, 0)
+
+
+def draw_incoming_fx(display, style, effect, tick, landed):
+    """컷 전환 직후에도 공격이 반대 화면으로 이어지게 한다."""
+    if tick >= 3:
+        return
+    y = 18 if landed else 25
+    if style == "beam":
+        end = min(71, 28 + tick*22)
+        display.drawFilledRectangle(0, y-2, end+1, 5, 0)
+        display.drawLine(0, y, end, y, 1)
+    elif effect in ("MISSILE", "SHELL"):
+        draw_projectile(display,effect,min(71,23+tick*18),y)
+    else:
+        head = min(71, 23 + tick*18)
+        length = 11 if effect == "SNIPE" else 5
+        display.drawLine(max(0,head-length), y, head, y, 0)
+        display.setPixel(max(0,head-length-3), y, 0)
+        if effect in ("BURST", "SALVO"):
+            display.drawLine(max(0,head-length-8), y+3, max(0,head-7), y+3, 0)
+
+
+def draw_projectile(display, effect, head, y):
+    """탄환의 모양만 바꾼다. 사거리·피해량·탄수 판정은 그대로 유지한다."""
+    if effect == "MISSILE":
+        tail=max(0,head-7)
+        display.drawFilledRectangle(tail,y-1,head-tail+1,3,0)
+        display.drawLine(tail,y-3,tail+2,y-1,0)
+        display.drawLine(tail,y+3,tail+2,y+1,0)
+        display.drawLine(max(0,tail-5),y,max(0,tail-2),y,0)
+        display.setPixel(max(0,tail-8),y+1,0)
+    else:
+        # 포탄은 굵은 탄두와 짧은 잔상으로 미사일과 구별한다.
+        tail=max(0,head-4)
+        display.drawFilledRectangle(tail,y-1,head-tail+1,3,0)
+        display.setPixel(head-1,y-2,0)
+        display.setPixel(head-1,y+2,0)
+        display.drawLine(max(0,tail-4),y,max(0,tail-1),y,0)
+
+
+def draw_hit_spark(display, tick):
+    """생존한 기체는 한 번만 충격 섬광을 내고, 폭발은 격추에만 쓰인다."""
+    if tick < 3:
+        r=3+tick*2
+        for dx,dy in ((1,0),(0,1),(1,1),(1,-1)):
+            display.drawLine(58-dx*r,19-dy*r,58+dx*r,19+dy*r,0)
+        display.drawFilledRectangle(57,18,3,3,0)
+    elif tick < 5:
+        display.setPixel(51,16,0)
+        display.setPixel(65,22,0)

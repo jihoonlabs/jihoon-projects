@@ -3,8 +3,8 @@
 import sys
 
 # 메뉴는 절대 경로로 게임을 import하므로 같은 폴더의 모듈을 먼저 찾는다.
-GAME_DIR = "/Games/ThumbySRPG"
-GAME_ENTRY = GAME_DIR + "/ThumbySRPG"
+GAME_DIR = "/Games/SteelLink"
+GAME_ENTRY = GAME_DIR + "/SteelLink"
 if __name__ in ("__main__", GAME_ENTRY) and GAME_DIR not in sys.path:
     sys.path.insert(0, GAME_DIR)
 
@@ -15,7 +15,8 @@ import assets
 
 from enemy_ai import ARTILLERY, BOSS, SCOUT, plan_regular_enemy, plan_special_enemy
 from finisher_fx import (draw_finisher_fx, draw_finisher_ready, action_ticks,
-                         draw_infantry_impact, draw_infantry_miss, kite_action_offset, draw_flash)
+                         draw_hit_spark, draw_infantry_miss, kite_action_offset, draw_flash,
+                         evade_offset, draw_evade_trail, draw_basic_fx, draw_incoming_fx)
 
 from assets import (ENEMY_BATTLE, ENEMY_ICON, REAL_BATTLE, REAL_CUTIN,
                     REAL_ICON, SHIP_BATTLE, SHIP_CUTIN, SHIP_ICON,
@@ -60,8 +61,9 @@ STATE_INSPECT_RANGE = 18
 STATE_SUPPORT = 19
 STATE_INTRO = 20
 INTRO_SCENE_TICKS = 50
-INTRO_TICKS = INTRO_SCENE_TICKS * 2
-ENDING_TICKS = 84
+CINEMATIC_HOLD = 2  # 연출 프레임 하나를 두 번 표시한다.
+INTRO_TICKS = INTRO_SCENE_TICKS * 2 * CINEMATIC_HOLD
+ENDING_TICKS = 84 * CINEMATIC_HOLD
 cinematic_frame = ENDING_TICKS
 ENEMY_ROLE_LABELS = {SCOUT: "SCOUT", ARTILLERY: "ART", BOSS: "BOSS"}
 
@@ -515,7 +517,7 @@ def draw_title():
     display = thumby.display
     if checkpoint is not None:
         display.fill(0)
-        draw_text("SRPG ROUTE",6,1)
+        draw_text("STEEL LINK",6,1)
         draw_text(">REAL SUPER" if route_index == 0 else " REAL>SUPER",3,10)
         saved = ROUTES[checkpoint[1]][0] + str(checkpoint[2]+1)
         draw_text(("SAVE ERR " if save_failed else "SAVED ") + saved,1,20)
@@ -524,7 +526,7 @@ def draw_title():
     draw_hangar_background()
     display.drawRectangle(3, 4, 66, 31, 1)
     display.drawFilledRectangle(6, 7, 60, 27, 0)
-    draw_text("SRPG ROUTE", 6, 9)
+    draw_text("STEEL LINK", 6, 9)
     draw_text(">REAL SUPER" if route_index == 0 else " REAL>SUPER", 3, 18)
     if save_failed:
         draw_text("SAVE ERROR",6,27)
@@ -532,28 +534,37 @@ def draw_title():
         draw_text("L/R A:GO", 12, 27)
 
 
+# 16×20 기체의 검은 선을 어두운 전투 화면의 흰 선으로 바꿀 임시 버퍼.
+BATTLE_INVERTED = bytearray(48)
+
+
 class BattleDisplay:
     """Keep the allied unit on the right without mirroring labels."""
-    def __init__(self, attacker):
+    def __init__(self, attacker, dark=False):
         self.raw = thumby.display
         self.mirror = attacker["team"] == "ally"
+        self.dark = dark
 
     def setPixel(self, x, y, color):
-        self.raw.setPixel(71 - x if self.mirror else x, y, color)
+        self.raw.setPixel(71 - x if self.mirror else x, y, color ^ self.dark)
 
     def drawLine(self, x, y, x2, y2, color):
         if self.mirror:
             x, x2 = 71 - x, 71 - x2
-        self.raw.drawLine(x, y, x2, y2, color)
+        self.raw.drawLine(x, y, x2, y2, color ^ self.dark)
 
     def drawRectangle(self, x, y, w, h, color):
-        self.raw.drawRectangle(72-x-w if self.mirror else x, y, w, h, color)
+        self.raw.drawRectangle(72-x-w if self.mirror else x, y, w, h, color ^ self.dark)
 
     def drawFilledRectangle(self, x, y, w, h, color):
         if w > 0 and h > 0:
-            self.raw.drawFilledRectangle(72-x-w if self.mirror else x, y, w, h, color)
+            self.raw.drawFilledRectangle(72-x-w if self.mirror else x, y, w, h, color ^ self.dark)
 
     def blit(self, data, x, y, w, h, key, mx, my):
+        if self.dark:
+            for i in range(len(data)):
+                BATTLE_INVERTED[i] = data[i] ^ 255
+            data, key = BATTLE_INVERTED, key ^ 1
         self.raw.blit(data, 72-x-w if self.mirror else x, y, w, h,
                       key, int(bool(mx) != self.mirror), my)
 
@@ -580,13 +591,16 @@ def draw_impact(display, x, y, timer, destroyed):
 
 def draw_battle_units(attacker, defender, impact=False):
     raw = thumby.display
-    display = BattleDisplay(attacker)
-    raw.fill(1)
-    raw.drawLine(0, 32, 71, 32, 0)
+    display = BattleDisplay(attacker, dark=True)
+    raw.fill(0)
+    raw.drawLine(0, 32, 71, 32, 1)
     t = attack_timer
+    # 바닥의 두 줄은 기체가 움직여도 화면의 고정 기준점이 된다.
+    display.drawLine(0,31,13,31,0)
+    display.drawLine(58,31,71,31,0)
     melee = attack_weapon is not None and attack_weapon["style"] in ("blade","fist")
     effect = attack_weapon.get("effect") if attack_weapon else None
-    ax, ay, dx, dy = 5, 10, 51, 10
+    ax, ay, dx, dy = 5, 10, 49, 12
     pose = "idle"
     if attack_phase == 5:
         if melee:
@@ -597,10 +611,16 @@ def draw_battle_units(attacker, defender, impact=False):
             pose = "fire"
     elif attack_phase == 2:
         if melee:
-            ax += 25 if attack_is_special else min(25,t*4)
-            pose = "strike" if attack_is_special or t >= 5 else "walk"
-            if effect == "DAGGER":
-                ax = 5 + min(30,t*5)
+            if attack_is_special:
+                # 필살기는 이미 접근한 자리에서 이어서 타격한다. 컷인 뒤 재돌진하지 않는다.
+                ax = 30 + min(3, t)
+                pose = "strike"
+            else:
+                # 일반 근접 무장은 기존대로 접근하면서 휘두른다.
+                ax += -2*t if t < 2 else min(25, (t-1)*7)
+                if effect == "DAGGER":
+                    ax = 5 + (-2*t if t < 2 else min(30,(t-1)*8))
+                pose = "strike" if t >= 5 else "walk"
         else:
             pose = "fire"
             ax += -2 if t in (1,2) else 0
@@ -612,61 +632,63 @@ def draw_battle_units(attacker, defender, impact=False):
             ax += max(0,25-t*4)
             pose = "recover"
         if attack_damage == 0:
-            step = min(4,t) if t < 7 else max(0,11-t)
-            dx += step
-            dy -= min(2,step)
+            # 회피 시작점을 화면 안쪽에 두어 크게 후퇴해도 잘리지 않는다.
+            ox, oy = evade_offset(t)
+            dx = 40 + ox
+            dy += oy
+            if ox:
+                draw_evade_trail(display, dx, dy, ox)
         elif t < 5:
-            dx += 2
+            dx += (3, 4, 3, 2, 1)[t]
     landed = attack_damage > 0
-    draw_combat_mech(display, attacker, ax, ay, pose=pose, weapon=attack_weapon)
-    if attack_phase != 5 or melee:
-        if defender["hp"] > 0:
-            draw_combat_mech(display, defender, dx,dy,facing=-1,
-                             pose="evade" if impact and not landed else "recoil" if impact else "idle")
+    # 원거리 공격은 공격자만, 결과는 피격자만 보여 작은 화면을 확보한다.
+    # 근접 무장은 접촉하는 순간에만 두 기체를 함께 그린다.
+    if not impact:
+        draw_combat_mech(display, attacker, ax, ay, pose=pose, weapon=attack_weapon)
+    if (impact or (melee and (attack_phase == 5 or
+            (attack_phase == 2 and (attack_is_special or t >= 3))))) and (defender["hp"] > 0 or (impact and t < 2)):
+        draw_combat_mech(display, defender, dx,dy,facing=-1,
+                         pose="evade" if impact and not landed else "recoil" if impact else "idle")
     if attack_phase == 5 and not melee:
         label = draw_finisher_ready(display,effect,t)
         if label is None:
             pulse = 2+t%4
             display.drawRectangle(43-pulse,18-pulse,2*pulse+1,2*pulse+1,0)
             label = "CHARGE"
-        draw_text(label,3,BATTLE_FOOTER_Y,0)
+        draw_text(label,3,BATTLE_FOOTER_Y)
         return
+    if melee and attack_phase == 5 and t >= 2:
+        display.drawLine(max(0,ax-9),21,ax-1,21,0)
+        display.drawLine(max(0,ax-13),25,ax-2,25,0)
     if attack_phase == 2:
+        # 접근 잔상, 총구 섬광, 탄환/빔 궤적은 전투 판정과 분리한다.
+        if melee and not attack_is_special and 2 <= t <= 5:
+            display.drawLine(max(0,ax-9),21,ax-1,21,0)
+            display.drawLine(max(0,ax-13),25,ax-2,25,0)
         if not draw_finisher_fx(display,effect,t,ax):
-            if melee and t >= 5:
-                if attack_weapon["style"] == "fist":
-                    # 짧은 직선 펀치와 별도의 충격 효과
-                    end=min(54,ax+20)
-                    display.drawLine(ax+10,15,end,15,0)
-                    display.drawLine(ax+12,19,end,19,0)
-                    draw_flash(display,end,17)
-                else:
-                    display.drawLine(ax+11,22,ax+21,11,0)
-                    display.drawLine(ax+13,23,ax+22,12,0)
-            elif not melee:
-                end = min(54,20+t*5)
-                if attack_weapon and attack_weapon["style"] == "beam":
-                    display.drawLine(20,14,end,14,0)
-                    display.drawLine(20,17,end,17,0)
-                else:
-                    for offset in (0,5,10):
-                        shot=end-offset
-                        if shot>=20:
-                            display.drawLine(max(20,shot-2),15,shot,15,0)
+            draw_basic_fx(display,attack_weapon["style"] if attack_weapon else "shot",t,ax)
     if impact:
-        if landed:
-            if not draw_infantry_impact(display,effect,t):
-                draw_impact(display,58,19,t,defender["hp"] <= 0)
-        elif not melee and not draw_infantry_miss(display,effect,t):
-            shot = 54+t*4
+        # 원거리 장면이 전환된 뒤에도 탄환이 상대 기체까지 도달해야 한다.
+        if not melee:
+            draw_incoming_fx(display,attack_weapon["style"] if attack_weapon else "shot",effect,t,landed)
+        delay = 0 if melee else 2
+        if landed and t >= delay:
+            if defender["hp"] <= 0:
+                draw_impact(display,58,19,t-delay,True)
+            else:
+                draw_hit_spark(display,t-delay)
+        elif not landed and not melee and t >= 2 and not draw_infantry_miss(display,effect,t-2):
+            shot = 54+(t-2)*4
             if shot < 78:
-                display.drawLine(max(20,shot-8),18,min(71,shot),18,0)
-    draw_text(attacker["id"]+">"+defender["id"],1,0,0)
+                display.drawLine(max(20,shot-8),24,min(71,shot),24,0)
+    draw_text(attacker["id"]+">"+defender["id"],1,0)
     # 피해 결과는 기체와 폭발을 가리지 않도록 하단에 표시한다.
     if impact:
-        draw_text("-"+str(attack_damage) if landed else "MISS",3,BATTLE_FOOTER_Y,0)
+        draw_text("-"+str(attack_damage) if landed else "MISS",3,BATTLE_FOOTER_Y)
+        if defender["hp"] <= 0:
+            draw_text("DOWN",42,BATTLE_FOOTER_Y)
     else:
-        draw_text(attack_name(attacker),3,BATTLE_FOOTER_Y,0)
+        draw_text(attack_name(attacker),3,BATTLE_FOOTER_Y)
 
 
 def draw_battle_gauges(display, unit, x, weapon=None):
@@ -802,26 +824,27 @@ def attack_name(attacker):
     return attack_weapon["name"] if attack_weapon is not None else ("INCOMING" if exchange_leg == 1 else "ATTACK")
 
 
-def draw_cut_in(attacker, name=None):
-    display = thumby.display
-    if attacker["kind"] == "SHIP":
-        frame = SHIP_CUTIN
-    elif attacker["kind"] == "REAL":
-        frame = REAL_CUTIN
-    else:
-        frame = SUPER_CUTIN
-    if attacker["kind"] in ("REAL", "SUPER"):
-        table = getattr(assets, attacker["kind"] + "_FINISHER_CUTINS", None)
-        if table is not None:
-            frame = table.get(attacker["id"], frame)
+def draw_cut_in(attacker, name=None, tick=5):
+    # 별도 모듈에서 그림을 로드하여 부팅 컴파일 부담을 줄인다.
     if name is None:
         name = attack_name(attacker)
-    # 전체 화면 컷인은 Thumby VLSB 비트맵 형식으로 미리 변환한다.
-    display.blit(frame, 0, 0, 72, 40, -1, 0, 0)
-    display.drawFilledRectangle(0, 32, 72, 8, 0)
-    display.drawLine(0, 32, 71, 32, 1)
-    draw_text(name, 3, BATTLE_FOOTER_Y)
-    draw_text("B", 67, BATTLE_FOOTER_Y)
+    try:
+        import cutins
+    except (ImportError, MemoryError):
+        # 모듈 누락/메모리 부족이어도 전투와 저장은 계속한다.
+        gc.collect()
+        kind = attacker["kind"]
+        frame = SHIP_CUTIN if kind == "SHIP" else REAL_CUTIN if kind == "REAL" else SUPER_CUTIN
+        table = getattr(assets, kind + "_FINISHER_CUTINS", {})
+        frame = table.get(attacker["id"], frame)
+        display = thumby.display
+        display.blit(frame, 0, 0, 72, 40, -1, int(attacker["team"] == "ally"), 0)
+        display.drawFilledRectangle(0, 32, 72, 8, 0)
+        display.drawLine(0, 32, 71, 32, 1)
+        draw_text(name, 3, BATTLE_FOOTER_Y)
+        draw_text("B", 67, BATTLE_FOOTER_Y)
+        return
+    cutins.draw_cut_in(thumby.display, attacker, name, tick)
 
 
 # 연출 전용 기체는 전투 HP, 탄약, 경험치나 난수를 갖지 않는다.
@@ -839,16 +862,16 @@ def draw_intro(tick):
     t = tick % INTRO_SCENE_TICKS
     effect = weapon["effect"]
     if 10 <= t < 22:
-        draw_cut_in(attacker, effect)
+        draw_cut_in(attacker, effect, t-10)
         return
     raw = thumby.display
     display = BattleDisplay(attacker)
     raw.fill(1)
     raw.drawLine(0, 31, 71, 31, 0)
     if t < 10:
-        x, pose = max(0, t - 4), "idle"
+        x, pose = (min(30, 5 + t*3), "walk") if effect == "SLASH" else (max(0, t - 4), "idle")
     elif t < 40:
-        x = min(30, 5 + (t - 22) * 3) if effect == "SLASH" else 5
+        x = 30 + min(3, t-22) if effect == "SLASH" else 5
         pose = "strike" if effect == "SLASH" else "fire"
     else:
         x, pose = 5, "idle"
@@ -923,6 +946,10 @@ def combat_weapons(unit):
         name,short,style,effect = ("CANNON","CANN","beam","CANNON")
     elif role == BOSS:
         name,short,style,effect = ("PULSE","PULS","beam","FLARE")
+    elif unit["id"] in ("E2","E5"):
+        name,short,effect = "ENEMY SHELL","SHL","SHELL"
+    elif unit["id"] in ("E3","E6"):
+        name,short,effect = "ENEMY MISS","MSL","MISSILE"
     return [{"name":name,"short":short,"power":unit["attack"],
              "range":unit["range"],"style":style,"effect":effect}]
 
@@ -1083,7 +1110,8 @@ def update_attack():
             attack_timer = 0
     elif attack_phase == 3 and attack_timer >= 12:
         attack_phase = 4
-        attack_timer = 0
+        # 격추는 폭발 마지막 프레임만 보이고 다음 프레임에 교전을 끝낸다.
+        attack_timer = 11 if attack_target["hp"] <= 0 else 0
     elif attack_phase == 4 and attack_timer >= 12:
         finish_attack()
 
@@ -1092,9 +1120,12 @@ def draw_attack():
     if attack_phase == 0:
         draw_combat_status(selected_unit, attack_target)
     elif attack_phase == 1:
-        draw_cut_in(selected_unit)
+        draw_cut_in(selected_unit, tick=attack_timer)
     elif attack_phase == 4:
-        draw_combat_status(selected_unit, attack_target, result=True)
+        if attack_target["hp"] <= 0:
+            draw_battle_units(selected_unit,attack_target,True)
+        else:
+            draw_combat_status(selected_unit, attack_target, result=True)
     else:
         draw_battle_units(selected_unit, attack_target, attack_phase == 3)
 
@@ -1533,7 +1564,7 @@ def load_checkpoint():
     try:
         gc.collect()
         backend = thumby.saveData
-        backend.setName("ThumbySRPG")
+        backend.setName("SteelLink")
         save_backend = backend
         data = backend.getItem(CHECKPOINT_KEY)
         if valid_checkpoint(data):
@@ -1756,7 +1787,7 @@ def update():
                 if attack_phase in (0,1,2,5):
                     attack_damage = resolve_current_strike()
                 attack_phase = 4
-                attack_timer = 0
+                attack_timer = 11 if attack_target["hp"] <= 0 else 0
         else:
             update_attack()
     elif (state == STATE_VICTORY and mission_index + 1 == STAGE_COUNT
@@ -1781,7 +1812,7 @@ def update():
 
 def render():
     if state == STATE_INTRO:
-        draw_intro(cinematic_frame)
+        draw_intro(cinematic_frame // CINEMATIC_HOLD)
     elif state == STATE_TITLE:
         draw_title()
     elif state == STATE_NEW_CONFIRM:
@@ -1797,7 +1828,7 @@ def render():
         draw_reaction()
     elif (state == STATE_VICTORY and mission_index + 1 == STAGE_COUNT
           and cinematic_frame < ENDING_TICKS):
-        draw_ending(cinematic_frame)
+        draw_ending(cinematic_frame // CINEMATIC_HOLD)
     elif state == STATE_VICTORY:
         thumby.display.fill(0)
         if mission_index + 1 == STAGE_COUNT:

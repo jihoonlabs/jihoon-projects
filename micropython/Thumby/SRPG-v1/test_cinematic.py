@@ -40,6 +40,21 @@ class CinematicTests(unittest.TestCase):
             self.assertTrue(0 <= x and x+len(label)*6-1 <= 72 and 0 <= y and y+7 <= 40, label)
         return {label for label, _, _ in fake_display.text}
 
+    def test_cinematic_frames_are_displayed_twice_without_changing_game_fps(self):
+        self.assertEqual((game.INTRO_TICKS, game.ENDING_TICKS), (200, 168))
+        game.state = game.STATE_INTRO
+        with patch.object(game, "draw_intro") as draw, patch.object(fake_display, "update", create=True):
+            for tick in (0, 1, 2, 3, 199):
+                game.cinematic_frame = tick
+                game.render()
+            self.assertEqual([c.args[0] for c in draw.call_args_list], [0, 0, 1, 1, 99])
+        self.final_victory()
+        with patch.object(game, "draw_ending") as draw, patch.object(fake_display, "update", create=True):
+            for tick in (0, 1, 2, 167):
+                game.cinematic_frame = tick
+                game.render()
+            self.assertEqual([c.args[0] for c in draw.call_args_list], [0, 0, 1, 83])
+
     def test_opening_natural_play_does_not_modify_game(self):
         before = copy.deepcopy(game.units)
         game.state, game.cinematic_frame = game.STATE_INTRO, 0

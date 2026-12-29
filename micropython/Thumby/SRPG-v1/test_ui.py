@@ -58,7 +58,7 @@ fake_thumby.display = fake_display
 for button_name in ("U", "D", "L", "R", "A", "B"):
     setattr(fake_thumby, "button" + button_name, FakeButton())
 sys.modules["thumby"] = fake_thumby
-game = importlib.import_module("ThumbySRPG")
+game = importlib.import_module("SteelLink")
 game.roll_attack = lambda: 0  # keep existing UI fixtures deterministic
 
 
@@ -211,6 +211,9 @@ class SRPGMenuTests(unittest.TestCase):
         packed = bytearray(360)
         frames = []
         fake_display.blit = lambda frame, *_args: frames.append(frame)
+        import cutins
+        saved_approved = cutins.APPROVED_CUTINS
+        cutins.APPROVED_CUTINS = {}
         saved_real = game.assets.REAL_FINISHER_CUTINS
         saved_super = game.assets.SUPER_FINISHER_CUTINS
         game.assets.REAL_FINISHER_CUTINS = {"RV": packed}
@@ -227,6 +230,7 @@ class SRPGMenuTests(unittest.TestCase):
             del fake_display.blit
             game.assets.REAL_FINISHER_CUTINS = saved_real
             game.assets.SUPER_FINISHER_CUTINS = saved_super
+            cutins.APPROVED_CUTINS = saved_approved
 
     def test_melee_lunges_and_ranged_fire_recoils(self):
         roster = create_units()
@@ -241,7 +245,8 @@ class SRPGMenuTests(unittest.TestCase):
             fake_display.blits.clear()
             game.draw_battle_units(unit,target)
             start = fake_display.blits[0][1]
-            self.assertGreater(start, fake_display.blits[1][1])
+            self.assertEqual(len(fake_display.blits),1)
+            self.assertGreater(start,36)
             fake_display.blits.clear()
             game.attack_timer = later
             game.draw_battle_units(unit,target)

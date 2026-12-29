@@ -41,7 +41,7 @@ class RZInfantryTests(unittest.TestCase):
             fake_display.pixels = []
             game.draw_combat_mech(fake_display, self.rz, 0, 0, weapon=weapon)
             return frozenset((x, y) for x, y, _ in fake_display.pixels)
-        self.assertEqual(sum("#" in row for row in CUSTOM_BATTLE["RZ"]), 12)
+        self.assertEqual(sum("#" in row for row in CUSTOM_BATTLE["RZ"]), 16)
         self.assertNotEqual(SMALL_MECH_MAP_ICONS["RK"], SMALL_MECH_MAP_ICONS["RZ"])
         self.assertEqual(set(RZ_WEAPON_LAYERS), {"DAGGER", "BURST", "PISTOL", "SALVO"})
         poses = [draw(weapon) for weapon in self.rz["weapons"]]

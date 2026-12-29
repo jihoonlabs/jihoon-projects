@@ -69,7 +69,7 @@ class CheckpointTests(unittest.TestCase):
     def test_save_only_on_confirmed_deployments_and_resume(self):
         self.press("R")
         self.press("A")
-        self.assertEqual(self.backend.name,"ThumbySRPG")
+        self.assertEqual(self.backend.name,"SteelLink")
         self.assertEqual(self.backend.writes,1)
         self.assertEqual(game.checkpoint[:3],[2,1,0])
         game.state = game.STATE_VICTORY

@@ -54,6 +54,10 @@ class SRPGRulesTests(unittest.TestCase):
                 expected = [("DAGGER", "DAG", 200, 1, "blade"),
                             ("BURST", "SMG", 185, 2, "shot"),
                             ("AIM PISTOL", "PST", 175, 3, "shot")]
+            if unit["id"] in ("RF","SM","SX","RL","SG","SB"):
+                slot = 0 if unit["kind"] == "REAL" else 2
+                name = "SHELL" if unit["id"] in ("RF","SM","SX") else "MISSILE"
+                expected[slot] = (name, "SHL" if name=="SHELL" else "MSL") + expected[slot][2:]
             self.assertEqual([tuple(w[k] for k in ("name", "short", "power", "range", "style"))
                               for w in weapons[:3]], expected)
             self.assertEqual([w["name"] for w in weapons if w.get("finisher")],
@@ -169,13 +173,13 @@ class SpriteAssetTests(unittest.TestCase):
 
     def test_first_unit_specific_pixel_drafts_fit_the_16_by_16_canvas(self):
         self.assertEqual(set(CUSTOM_BATTLE), {"RV", "SG", "SM", "ST", "RK", "RZ",
-                                             "RL", "SX", "SB", "RF", "BX"})
+                                             "RL", "SX", "SB", "RF", "BX", "SH"})
         self.assertEqual(len({CUSTOM_BATTLE[key] for key in ("SG", "SM", "ST")}), 3)
         for sprite in CUSTOM_BATTLE.values():
             self.assertEqual(len(sprite), 16)
             self.assertTrue(all(len(row) == 16 for row in sprite))
             self.assertTrue(all(set(row) <= {"#", "."} for row in sprite))
-        self.assertTrue(any("#####" in row for row in CUSTOM_BATTLE["RV"]))
+        self.assertTrue(any("#.#" in row for row in CUSTOM_BATTLE["RV"]))
 
 
 if __name__ == "__main__":

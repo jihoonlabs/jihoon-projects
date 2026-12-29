@@ -67,12 +67,16 @@ class BattleExchangeTests(unittest.TestCase):
             game.attack_phase=2
             fake_display.blits.clear()
             game.draw_attack()
-            first,second=fake_display.blits
+            first=fake_display.blits[0]
             self.assertEqual(len(first[0]),48)
-            if a["team"]=="ally":
-                self.assertGreater(first[1],second[1])
-            else:
-                self.assertLess(first[1],second[1])
+            self.assertEqual(len(fake_display.blits),1)
+            self.assertEqual(first[1] > 36, a["team"]=="ally")
+            game.attack_phase=3
+            game.attack_damage=0
+            fake_display.blits.clear()
+            game.draw_attack()
+            self.assertEqual(len(fake_display.blits),1)
+            self.assertEqual(fake_display.blits[0][1]>36,b["team"]=="ally")
 
     def test_every_ally_can_choose_response(self):
         for u in game.units:
